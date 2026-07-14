@@ -14,10 +14,10 @@
 </p>
 
 <p align="center">
-  <a href="#"><img src="https://img.shields.io/badge/Tests-527%20Passing-success?style=flat-square" alt="Tests"></a>
-  <a href="#"><img src="https://img.shields.io/badge/Coverage-87%25-brightgreen?style=flat-square" alt="Coverage"></a>
-  <a href="#"><img src="https://img.shields.io/badge/Build-Passing-success?style=flat-square" alt="Build"></a>
-  <a href="#"><img src="https://img.shields.io/badge/Code%20Style-Black-000000?style=flat-square" alt="Code Style"></a>
+  <a href="https://github.com/M0M0Sec/MoMo/actions/workflows/ci.yml"><img src="https://github.com/M0M0Sec/MoMo/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="#"><img src="https://img.shields.io/badge/Tests-797%20passing-success?style=flat-square" alt="Tests"></a>
+  <a href="#"><img src="https://img.shields.io/badge/Lint-Ruff-000000?style=flat-square&logo=ruff&logoColor=white" alt="Ruff"></a>
+  <a href="#"><img src="https://img.shields.io/badge/Types-mypy-2a6db2?style=flat-square" alt="mypy"></a>
 </p>
 
 <p align="center">
