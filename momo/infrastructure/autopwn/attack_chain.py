@@ -13,7 +13,7 @@ from datetime import datetime
 from enum import Enum, auto
 from typing import Any
 
-from momo.infrastructure.autopwn.target import Target, TargetType
+from momo.infrastructure.autopwn.target import Target
 
 logger = logging.getLogger(__name__)
 
@@ -197,7 +197,7 @@ class PMKIDAttack(Attack):
                     result.success = False
                     result.error = "AP does not support PMKID"
             
-        except asyncio.TimeoutError:
+        except TimeoutError:
             result.status = AttackStatus.TIMEOUT
             result.error = f"Timeout after {timeout}s"
             
@@ -309,7 +309,7 @@ class DeauthHandshakeAttack(Attack):
                     result.success = False
                     result.error = "Client did not reconnect"
             
-        except asyncio.TimeoutError:
+        except TimeoutError:
             result.status = AttackStatus.TIMEOUT
             result.error = f"Timeout after {timeout}s"
             
@@ -395,7 +395,7 @@ class EvilTwinAttack(Attack):
                 result.success = False
                 result.error = "No victims connected"
             
-        except asyncio.TimeoutError:
+        except TimeoutError:
             result.status = AttackStatus.TIMEOUT
             result.error = f"Timeout after {timeout}s"
             

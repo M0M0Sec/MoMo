@@ -11,6 +11,7 @@ from .ble_api import ble_bp
 from .capability_api import capability_bp
 from .capture_api import capture_bp
 from .cracking_api import cracking_bp
+from .creds_api import creds_bp
 from .eviltwin_api import eviltwin_bp
 from .hardware_api import hardware_bp
 from .karma_api import karma_bp
@@ -62,6 +63,34 @@ def create_app(cfg: MomoConfig) -> Flask:
     import secrets
     app.secret_key = os.environ.get("MOMO_SECRET_KEY", secrets.token_hex(32))
 
+    # SECURITY (CSRF, task 1.4): harden the session cookie. SameSite=Strict stops the
+    # browser from sending it on cross-site requests, which neutralises cookie-driven
+    # CSRF; HttpOnly keeps JS from reading it. (Secure is left off because the LAN UI is
+    # served over plain HTTP; enable it behind TLS.)
+    app.config.update(
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Strict",
+    )
+
+    # CSRF guard (defense-in-depth alongside SameSite): reject state-changing requests
+    # whose Origin/Referer points at a different host. Browsers always attach Origin on
+    # cross-origin POSTs, so this blocks forged requests; same-origin fetch() and
+    # header-token API clients (which omit Origin) pass through.
+    @app.before_request
+    def _csrf_guard():  # type: ignore[override]
+        if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
+            return None
+        origin = request.headers.get("Origin")
+        source = origin or request.headers.get("Referer")
+        if not source:
+            return None  # non-browser client (curl/script with token) — no CSRF surface
+        from urllib.parse import urlparse
+        if urlparse(source).netloc != request.host:
+            return Response(
+                '{"error":"csrf_origin_mismatch"}', status=403, mimetype="application/json"
+            )
+        return None
+
     # Auth middleware: Bearer, X-Token, optional ?token=, or session cookie
     @app.before_request
     def _auth_guard():  # type: ignore[override]
@@ -89,9 +118,15 @@ def create_app(cfg: MomoConfig) -> Flask:
         if not require:
             return None
         
-        # Allow local connections without auth (safer for development/home use)
-        allow_local = getattr(cfg.web, "allow_local_unauth", True)
+        # SECURITY: local/LAN clients are NOT trusted by default (allow_local_unauth=False).
+        # This block only runs when the operator explicitly opts in, and we warn loudly
+        # because it auto-authenticates every private-network client (incl. our own AP).
+        allow_local = getattr(cfg.web, "allow_local_unauth", False)
         if allow_local:
+            app.logger.warning(
+                "allow_local_unauth is ENABLED — %s auto-authenticated without a token",
+                request.remote_addr or "?",
+            )
             remote_ip = request.remote_addr or ""
             # Check for localhost, private networks (192.168.x.x, 10.x.x.x, 172.16-31.x.x)
             if remote_ip in ("127.0.0.1", "::1", "localhost"):
@@ -113,16 +148,22 @@ def create_app(cfg: MomoConfig) -> Flask:
         token_file = Path("/opt/momo/.momo_ui_token")
         expected = _read_token(token_env, token_file)
 
-        # If no token configured, allow access (first-time setup)
+        # If no token configured, try the environment as a fallback
         if not expected:
-            # Try to read from environment
             expected = os.environ.get(token_env, "").strip()
-        
+
         if not expected:
-            # No token set - allow access but warn
-            app.logger.warning("No auth token configured - allowing unauthenticated access")
-            session["authenticated"] = True
-            return None
+            # SECURITY: fail closed. A missing token must NOT grant access — otherwise a
+            # fresh/misconfigured device exposes every API unauthenticated. Refuse and tell
+            # the operator to run setup (which provisions /opt/momo/.momo_ui_token).
+            app.logger.error(
+                "No auth token configured — refusing access. Run setup or set %s.", token_env
+            )
+            return Response(
+                '{"error":"setup_required","detail":"No auth token configured"}',
+                status=503,
+                mimetype="application/json",
+            )
 
         supplied = None
         auth = request.headers.get("Authorization", "")
@@ -148,6 +189,7 @@ def create_app(cfg: MomoConfig) -> Flask:
     app.register_blueprint(capability_bp)
     app.register_blueprint(capture_bp)
     app.register_blueprint(cracking_bp)
+    app.register_blueprint(creds_bp)
     app.register_blueprint(eviltwin_bp)
     app.register_blueprint(ui_bp)
     app.register_blueprint(karma_bp)

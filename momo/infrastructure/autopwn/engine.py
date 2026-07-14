@@ -378,9 +378,9 @@ class AutoPwnEngine:
             
             logger.info(f"Attacking target: {target.ssid} ({target.bssid})")
             
-            # Execute attack chain
-            results = await self._attack_chain.execute(target)
-            
+            # Execute attack chain (results collected via get_successful_result below)
+            await self._attack_chain.execute(target)
+
             # Process results
             success_result = self._attack_chain.get_successful_result()
             
@@ -430,7 +430,7 @@ class AutoPwnEngine:
                     if session:
                         session.record_crack(target.ssid, password)
                         
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 logger.debug(f"Crack timeout for {target.ssid}")
             except Exception as e:
                 logger.error(f"Crack error: {e}")

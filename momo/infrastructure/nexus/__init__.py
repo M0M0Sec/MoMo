@@ -30,19 +30,19 @@ from momo.infrastructure.nexus.offline_queue import (
 from momo.infrastructure.nexus.sync import NexusSyncManager
 
 __all__ = [
+    "CommandStatus",
     # Client
     "NexusClient",
-    "NexusConfig",
     # Command Listener
     "NexusCommandListener",
-    "CommandStatus",
-    "ReceivedCommand",
+    "NexusConfig",
+    # Sync Manager
+    "NexusSyncManager",
     # Offline Queue
     "OfflineQueue",
     "QueueItem",
     "QueueItemType",
     "QueueSyncer",
-    # Sync Manager
-    "NexusSyncManager",
+    "ReceivedCommand",
 ]
 

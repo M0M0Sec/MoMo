@@ -5,6 +5,49 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - Security Hardening ✅
+
+A multi-phase security remediation pass (Phases 1–4). MoMo now ships locked down:
+safe defaults, fail-closed auth, encrypted at-rest data, and CI that enforces it.
+
+### Security
+- **Auth fail-closed** — when no UI token is configured the web layer now returns
+  `503 setup_required` instead of serving unauthenticated. A fresh/misconfigured device
+  no longer exposes any API without a token. (`momo/apps/momo_web/__init__.py`)
+- **No LAN auto-trust** — `web.allow_local_unauth` now defaults to **false**; localhost
+  and private-network clients (incl. the device's own management AP) are no longer
+  auto-authenticated. Opt-in only, and logged loudly when enabled.
+- **Timing-safe token compare** — tokens verified with `hmac.compare_digest`.
+- **Query-param token off by default** — `web.allow_query_token: false` (avoids tokens
+  leaking into logs/proxies).
+- **Aggressive mode is opt-in** — `aggressive.enabled` now defaults to **false**; active
+  deauth/assoc attacks are gated OFF until the operator explicitly enables them. Per-minute
+  rate limits (`max_deauth_per_min`, `max_assoc_per_min`) bound accidental floods.
+- **At-rest encryption** — new `momo/core/crypto.py` `DataCipher` (Fernet / AES-128-CBC +
+  HMAC) encrypts captured credentials and handshakes in the offline sync queue, keyed from
+  a per-device `0600` key file. Degrades to a warned passthrough if `cryptography` is absent.
+- **Removed hardcoded passwords** — no more shared default AP/admin passphrase; each device
+  provisions a unique secret (`config.py`, `firstboot/network.py`).
+- **Path traversal fixed** — `core/security.py` sanitizes paths with `is_relative_to()`
+  (not `str.startswith`), blocking `../../etc/passwd`-style escapes.
+- **XSS/CSRF defenses** — web pages escape user-controlled fields, cross-origin POSTs are
+  rejected, and the session cookie is `SameSite=Strict`.
+- **Hardened plugin loader** — refuses to import from world-writable plugin directories or
+  files (`core/plugin.py`), closing an untrusted-code injection vector.
+
+### Added
+- `tests/security/` suite: `test_xss.py`, `test_csrf.py`, `test_security.py`.
+- New unit tests: `test_security_core.py`, `test_aggressive_gate.py`, `test_crypto.py`,
+  `test_plugin_loading_security.py`, `test_creds_api.py`, `test_cracking_api.py`,
+  `test_events.py`, `test_wifi_scanner_parse.py`, `test_wpa3_owe_transition.py`,
+  `test_hardware_detector_async.py`.
+- **CI enabled** — `.github/workflows/ci.yml` runs lint + tests on every push/PR.
+
+### Changed
+- **ruff clean** — codebase passes `ruff check` with no violations; lint enforced in CI.
+
+---
+
 ## [1.7.0] - 2025-12-24 (First Boot Wizard) ✅
 
 ### Added

@@ -20,8 +20,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import sys
-from pathlib import Path
-from typing import Optional
 
 # Configure logging
 logging.basicConfig(
@@ -34,11 +32,11 @@ logger = logging.getLogger("momo.firstboot")
 
 async def run_wizard_mode():
     """Start the wizard mode with WiFi AP and web server."""
+    from .config_generator import ConfigGenerator
     from .network import APConfig, NetworkManager
     from .nexus import NexusDiscovery
-    from .config_generator import ConfigGenerator
-    from .server import create_wizard_app
     from .oled import SetupOLED
+    from .server import create_wizard_app
     
     logger.info("=" * 60)
     logger.info("MoMo First Boot Wizard")
@@ -49,13 +47,14 @@ async def run_wizard_mode():
     if oled.available:
         oled.show_status("Starting Setup...", "Please wait")
     
-    # Initialize components
+    # Initialize components. The setup-AP password is generated per-device (APConfig
+    # default) and surfaced to the operator on the OLED (text + QR) below.
     ap_config = APConfig(
         interface="wlan0",
         ssid="MoMo-Setup",
-        password="momosetup",
         channel=6,
     )
+    logger.info("Setup AP '%s' password: %s", ap_config.ssid, ap_config.password)
     network_manager = NetworkManager(ap_config)
     
     nexus_discovery = NexusDiscovery()
@@ -115,8 +114,8 @@ async def run_wizard_mode():
 
 async def run_headless_mode():
     """Apply headless configuration and mark setup complete."""
-    from .detector import FirstBootDetector
     from .config_generator import ConfigGenerator
+    from .detector import FirstBootDetector
     
     logger.info("=" * 60)
     logger.info("MoMo Headless Setup")
@@ -174,7 +173,6 @@ async def run_headless_mode():
 
 async def run_cli_wizard():
     """Simple CLI-based wizard as fallback."""
-    from .detector import FirstBootDetector
     from .config_generator import ConfigGenerator
     
     logger.info("=" * 60)
@@ -225,8 +223,9 @@ async def run_cli_wizard():
         ssid = input("AP SSID [MoMo-Management]: ").strip() or "MoMo-Management"
         password = getpass.getpass("AP Password (min 8 chars): ")
         if len(password) < 8:
-            password = "MoMoAdmin2024!"
-            print(f"Using default password: {password}")
+            import secrets
+            password = secrets.token_urlsafe(9)  # unique, not a shared default
+            print(f"Password too short — generated a strong one: {password}")
         wizard_data["network"] = {
             "mode": "ap",
             "ap": {"ssid": ssid, "password": password, "channel": 6},
@@ -275,7 +274,7 @@ def _hash_password(password: str) -> str:
 
 async def main():
     """Main entry point."""
-    from .detector import FirstBootDetector, BootMode
+    from .detector import BootMode, FirstBootDetector
     
     # Check boot mode
     detector = FirstBootDetector()

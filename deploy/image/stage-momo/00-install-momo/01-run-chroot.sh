@@ -188,7 +188,7 @@ cat > /etc/motd <<'MOTD'
   ═══════════════════════════════════════════════
 
   First Boot:
-    Connect to WiFi: MoMo-Setup (password: momosetup)
+    Connect to WiFi: MoMo-Setup (password shown on the OLED / QR code)
     Open browser: http://192.168.4.1
 
   After Setup:

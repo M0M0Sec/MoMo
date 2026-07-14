@@ -63,7 +63,7 @@
 | 🔄 Manual data synchronization | ✅ Real-time sync with Nexus central hub |
 | 💻 Requires laptop in field | ✅ Fully autonomous operation with Auto-Pwn |
 | 🔐 WPA3 bypasses existing tools | ✅ Native WPA3/SAE detection and downgrade |
-| 🎭 Limited social engineering | ✅ Evil Twin, Karma/MANA, Evilginx AiTM |
+| 🎭 Limited social engineering | ✅ Evil Twin, Karma/MANA, captive portals |
 
 ### Feature Highlights
 
@@ -77,7 +77,7 @@
 - PMKID Capture
 - Evil Twin (6 templates)
 - Karma/MANA
-- Evilginx MFA Bypass
+- Auto-Pwn Engine
 
 </td>
 <td width="33%" valign="top">
@@ -124,7 +124,7 @@
 | **WPA3/SAE** | Detection, downgrade attacks, PMF handling | ✅ |
 | **Evil Twin** | Rogue AP with captive portal (6 templates) | ✅ |
 | **Karma/MANA** | Auto-respond to probes, EAP credential capture | ✅ |
-| **Evilginx AiTM** | MFA bypass via session cookie capture | ☁️ VPS |
+| **Auto-Pwn** | Autonomous target discovery & attack chaining | ✅ |
 
 </details>
 
@@ -532,15 +532,30 @@ momo web-url --show-token
 ### Authentication
 
 ```bash
-# Using environment variable
+# Using environment variable (or /opt/momo/.momo_ui_token provisioned by setup)
 export MOMO_UI_TOKEN="your-secure-token"
 
-# Using header
+# Using header (recommended)
 curl -H "Authorization: Bearer $MOMO_UI_TOKEN" http://localhost:8082/api/status
 
-# Using query parameter (for browsers)
-http://localhost:8082/?token=your-secure-token
+# Query-parameter token (?token=...) is DISABLED by default (leaks into logs/proxies).
+# Enable only if you must, via web.allow_query_token: true
 ```
+
+### 🔐 Security Defaults (hardened)
+
+MoMo ships locked down. Defaults are safe out of the box:
+
+| Default | Behavior |
+|---------|----------|
+| **Auth fail-closed** | If no token is configured, the API returns **`503 setup_required`** — it never serves unauthenticated. Run setup (provisions `/opt/momo/.momo_ui_token`) or set `MOMO_UI_TOKEN`. |
+| **No LAN auto-trust** | `web.allow_local_unauth: false` — localhost/private-network clients are **not** auto-authenticated. Opt-in only, and logged loudly when enabled. |
+| **Constant-time compare** | Tokens are checked with `hmac.compare_digest` (timing-safe). |
+| **Aggressive off** | `aggressive.enabled: false` — active deauth/assoc attacks are opt-in; nothing attacks out of the box. |
+| **Credentials opt-in** | `creds.enabled: false` — harvesting is disabled until explicitly enabled. |
+| **Encrypted at rest** | Captured credentials/handshakes queued for sync are encrypted with **Fernet** (AES-128-CBC + HMAC), keyed from a per-device `0600` key file. |
+| **XSS/CSRF** | Web pages escape user fields; cross-origin POSTs are rejected; session cookie is `SameSite=Strict`. |
+| **Hardened plugin loader** | World-writable plugin directories/files are refused to block untrusted-code injection. |
 
 ---
 
@@ -656,7 +671,9 @@ def create_plugin() -> Plugin:
 # ═══════════════════════════════════════════════════════════════════
 # General Settings
 # ═══════════════════════════════════════════════════════════════════
-mode: aggressive                    # passive, balanced, aggressive
+mode: balanced                      # passive, balanced, aggressive
+                                    # NOTE: active attacks (deauth/assoc) still require
+                                    #       aggressive.enabled=true below — mode alone never attacks
 
 interface:
   name: wlan1                       # Primary attack interface
@@ -688,15 +705,11 @@ oled:
 # Attack Modules
 # ═══════════════════════════════════════════════════════════════════
 aggressive:
-  enabled: true
-  deauth:
-    enabled: true
-    max_per_minute: 0               # 0 = unlimited
-  evil_twin:
-    enabled: true
-  pmkid:
-    enabled: true
-  ssid_blacklist: []                # Your networks (protected)
+  enabled: false                    # ⚠️ SECURITY: OPT-IN, OFF by default — no active attacks out of the box
+  max_deauth_per_min: 100           # bound floods; 0 = unlimited (explicit operator choice)
+  max_assoc_per_min: 100            # bound floods; 0 = unlimited
+  ssid_whitelist: []                # empty = no SSID restriction
+  ssid_blacklist: []                # your own networks (never attacked)
 
 eviltwin:
   enabled: false
@@ -824,7 +837,7 @@ MoMo is part of an integrated offensive security ecosystem. Each project is desi
 ```
                               ☁️ CLOUD LAYER
                     ┌─────────────────────────────────┐
-                    │  GPU Cracking  │  Evilginx VPS  │
+                    │      GPU Cracking (Cloud)       │
                     └────────────────┬────────────────┘
                                      │
                               ┌──────▼──────┐

@@ -97,7 +97,7 @@ class GPIOInputHandler(InputHandler):
             return
         
         try:
-            import RPi.GPIO as GPIO
+            from RPi import GPIO
             self._gpio = GPIO
             
             # Setup GPIO
@@ -398,7 +398,7 @@ class InputManager:
         """Start the appropriate input handler."""
         # Try GPIO first
         try:
-            import RPi.GPIO
+            import RPi.GPIO  # noqa: F401 — availability probe; GPIOInputHandler imports it
             self._handler = GPIOInputHandler(self.config)
             logger.info("Using GPIO input handler")
         except ImportError:

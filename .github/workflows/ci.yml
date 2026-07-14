@@ -1,10 +1,5 @@
 name: CI
 
-# ============================================================================
-# CI SUSPENDED - Project under active development
-# Remove 'if: false' below when ready to enable CI again
-# ============================================================================
-
 on:
   push:
     branches: [ main, develop ]
@@ -13,7 +8,6 @@ on:
 
 jobs:
   build:
-    if: false  # SUSPENDED: Enable after project core is complete
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -30,16 +24,24 @@ jobs:
           python -m pip install --upgrade pip
           pip install tox
 
-      - name: Run tox
-        run: tox -q
+      - name: Run tests
+        run: tox -q -e py311
+
+      - name: Lint
+        run: tox -q -e lint  # ruff is clean as of roadmap 4.4 — hard gate
+
+      - name: Type check
+        run: tox -q -e type  # mypy on the type-clean core (roadmap 3.2) — hard gate
 
       - name: Shellcheck
+        continue-on-error: true  # informational until deploy scripts are hardened (roadmap 6.4/6.5)
         run: |
           sudo apt-get update -y || true
           sudo apt-get install -y shellcheck || true
-          shellcheck deploy/*.sh deploy/firstboot/*.sh deploy/image/*.sh || true
+          shellcheck deploy/*.sh deploy/firstboot/*.sh deploy/image/*.sh
 
       - name: Dry-run installer
+        continue-on-error: true  # installer has known issues (roadmap 6.4); not yet a hard gate
         run: |
           sudo bash -c 'SKIP_DKMS=1 NO_START=1 NONINTERACTIVE=1 LOGFILE=/tmp/momo_install_ci.log REPO_DIR=/tmp/momo_ci BACKUP_DIR=/tmp/momo_backups bash deploy/install.sh'
 

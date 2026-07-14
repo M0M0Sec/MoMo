@@ -619,12 +619,15 @@ class TestCredsManager:
         assert 'http_credentials' in stats
     
     @pytest.mark.asyncio
-    async def test_creds_manager_start_stop(self):
+    async def test_creds_manager_start_stop(self, tmp_path):
         """Test start and stop."""
+        # Use a temp output dir; the default /var/lib/momo/creds is not writable
+        # in CI or on dev machines and made this test environment-dependent.
         config = CredsConfig(
             enable_responder=False,
             enable_ntlm=False,
             enable_http_sniffer=False,
+            output_dir=str(tmp_path / "creds"),
         )
         manager = CredsManager(config)
         

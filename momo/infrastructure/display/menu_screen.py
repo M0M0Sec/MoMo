@@ -9,7 +9,6 @@ from datetime import datetime
 from typing import Any
 
 from momo.infrastructure.display.menu import (
-    Menu,
     MenuItem,
     MenuItemType,
     MenuNavigator,

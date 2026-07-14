@@ -43,6 +43,10 @@ web:
     (tmp_logs / "meta").mkdir(parents=True, exist_ok=True)
     (tmp_logs / "meta" / "stats.json").write_text("{}", encoding="utf-8")
 
+    # A real deployment always has a token provisioned; set it BEFORE create_app so the
+    # auth guard fails *closed* (401) for unauthenticated requests rather than fail-open.
+    monkeypatch.setenv("MOMO_UI_TOKEN", "secret")
+
     cfg = load_config(cfg_path)
     app = create_app(cfg)
 
@@ -58,7 +62,6 @@ web:
     r.read()
 
     # token auth
-    monkeypatch.setenv("MOMO_UI_TOKEN", "secret")
     conn.request("GET", "/api/status", headers={"Authorization": "Bearer secret"})
     r = conn.getresponse()
     assert r.status == 200

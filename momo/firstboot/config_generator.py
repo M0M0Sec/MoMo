@@ -13,7 +13,6 @@ import logging
 import secrets
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
 import yaml
 
@@ -37,7 +36,7 @@ class ConfigGenerator:
     
     def __init__(
         self,
-        config_dir: Optional[Path] = None,
+        config_dir: Path | None = None,
     ):
         """
         Initialize config generator.
@@ -372,7 +371,7 @@ class ConfigGenerator:
         
         return len(errors) == 0, errors
     
-    def load_existing_config(self) -> Optional[dict]:
+    def load_existing_config(self) -> dict | None:
         """
         Load existing configuration if available.
         
@@ -381,7 +380,7 @@ class ConfigGenerator:
         """
         if self.momo_config.exists():
             try:
-                with open(self.momo_config, "r", encoding="utf-8") as f:
+                with open(self.momo_config, encoding="utf-8") as f:
                     return yaml.safe_load(f)
             except Exception as e:
                 logger.warning(f"Failed to load existing config: {e}")

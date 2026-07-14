@@ -10,7 +10,6 @@ Shows setup information on OLED screen including:
 from __future__ import annotations
 
 import logging
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -213,7 +212,7 @@ class SetupOLED:
             draw.line((0, 14, self.width, 14), fill=1)
             
             draw.text((0, 20), f"WiFi: {new_ssid[:14]}", font=self._font_small, fill=1)
-            draw.text((0, 34), f"Dashboard:", font=self._font_small, fill=1)
+            draw.text((0, 34), "Dashboard:", font=self._font_small, fill=1)
             draw.text((0, 48), f"http://{ip}:8082", font=self._font_small, fill=1)
             
             self._display.display(image)

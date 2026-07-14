@@ -5,20 +5,21 @@ Orchestrates all credential harvesting modules.
 
 import asyncio
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Optional, Callable, Any, Union
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
-from .responder import ResponderServer, ResponderConfig, PoisonedQuery
-from .ntlm import NTLMCapture, NTLMCaptureConfig, NTLMHash
-from .http_sniffer import HTTPAuthSniffer, HTTPSnifferConfig, CapturedCredential
+from .http_sniffer import CapturedCredential, HTTPAuthSniffer, HTTPSnifferConfig
 from .kerberos import KerberoastAttack, KerberoastConfig, ServiceTicket
-from .ldap_enum import LDAPEnumerator, LDAPEnumConfig, ADUser
+from .ldap_enum import LDAPEnumerator
+from .ntlm import NTLMCapture, NTLMCaptureConfig, NTLMHash
+from .responder import PoisonedQuery, ResponderConfig, ResponderServer
 
 logger = logging.getLogger(__name__)
 
-CredentialType = Union[PoisonedQuery, NTLMHash, CapturedCredential, ServiceTicket]
+CredentialType = PoisonedQuery | NTLMHash | CapturedCredential | ServiceTicket
 
 
 @dataclass
@@ -44,10 +45,10 @@ class CredsConfig:
     
     # Kerberos
     enable_kerberos: bool = False  # Requires DC connection
-    dc_ip: Optional[str] = None
-    domain: Optional[str] = None
-    kerberos_user: Optional[str] = None
-    kerberos_pass: Optional[str] = None
+    dc_ip: str | None = None
+    domain: str | None = None
+    kerberos_user: str | None = None
+    kerberos_pass: str | None = None
     
     # Output
     output_dir: str = "/var/lib/momo/creds"
@@ -58,25 +59,25 @@ class CredsConfig:
 class CredsManager:
     """Central manager for all credential harvesting."""
     
-    def __init__(self, config: Optional[CredsConfig] = None):
+    def __init__(self, config: CredsConfig | None = None):
         self.config = config or CredsConfig()
         
         # Modules
-        self._responder: Optional[ResponderServer] = None
-        self._ntlm: Optional[NTLMCapture] = None
-        self._http: Optional[HTTPAuthSniffer] = None
-        self._kerberos: Optional[KerberoastAttack] = None
-        self._ldap: Optional[LDAPEnumerator] = None
+        self._responder: ResponderServer | None = None
+        self._ntlm: NTLMCapture | None = None
+        self._http: HTTPAuthSniffer | None = None
+        self._kerberos: KerberoastAttack | None = None
+        self._ldap: LDAPEnumerator | None = None
         
         # State
         self._running = False
-        self._start_time: Optional[datetime] = None
+        self._start_time: datetime | None = None
         
         # Collected credentials
         self._all_creds: list[dict] = []
         
         # Callbacks
-        self._on_cred_callback: Optional[Callable[[str, Any], None]] = None
+        self._on_cred_callback: Callable[[str, Any], None] | None = None
     
     def on_credential(self, callback: Callable[[str, Any], None]) -> None:
         """Set callback for any captured credential.

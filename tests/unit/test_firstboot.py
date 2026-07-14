@@ -189,9 +189,12 @@ class TestNetworkManager:
         from momo.firstboot.network import APConfig, NetworkManager
         
         manager = NetworkManager()
-        
+
         assert manager.config.ssid == "MoMo-Setup"
-        assert manager.config.password == "momosetup"
+        # Password is now generated per-device (no shared default); must be a valid
+        # WPA2 passphrase, never the old hardcoded "momosetup".
+        assert manager.config.password != "momosetup"
+        assert len(manager.config.password) >= 8
         assert manager.config.ip_address == "192.168.4.1"
         assert manager.config.channel == 6
     

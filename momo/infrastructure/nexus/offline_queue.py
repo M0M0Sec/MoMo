@@ -12,7 +12,7 @@ import asyncio
 import json
 import logging
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
@@ -103,15 +103,23 @@ class OfflineQueue:
         self.max_items = max_items
         self._conn: sqlite3.Connection | None = None
         self._lock = asyncio.Lock()
+        # SECURITY (1.5): encrypt the payload column at rest. Key lives next to the DB.
+        from momo.core.crypto import DataCipher
+        self._cipher = DataCipher(self.db_path.parent / ".momo_data_key")
     
     # ==================== Lifecycle ====================
     
     async def initialize(self) -> None:
         """Initialize database and create tables."""
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        
+
         self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        # The DB holds captured secrets — keep it owner-only.
+        try:
+            self.db_path.chmod(0o600)
+        except OSError:
+            pass
         
         self._conn.executescript("""
             CREATE TABLE IF NOT EXISTS queue (
@@ -171,7 +179,7 @@ class OfflineQueue:
                 INSERT INTO queue (item_type, data, priority)
                 VALUES (?, ?, ?)
                 """,
-                (item_type.value, json.dumps(data), priority)
+                (item_type.value, self._cipher.encrypt(json.dumps(data)), priority)
             )
             self._conn.commit()
             
@@ -266,7 +274,7 @@ class OfflineQueue:
                 items.append(QueueItem(
                     id=row["id"],
                     item_type=QueueItemType(row["item_type"]),
-                    data=json.loads(row["data"]),
+                    data=json.loads(self._cipher.decrypt(row["data"])),
                     created_at=datetime.fromisoformat(row["created_at"]),
                     status=QueueItemStatus(row["status"]),
                     retries=row["retries"],
@@ -289,7 +297,7 @@ class OfflineQueue:
         return QueueItem(
             id=row["id"],
             item_type=QueueItemType(row["item_type"]),
-            data=json.loads(row["data"]),
+            data=json.loads(self._cipher.decrypt(row["data"])),
             created_at=datetime.fromisoformat(row["created_at"]),
             status=QueueItemStatus(row["status"]),
             retries=row["retries"],

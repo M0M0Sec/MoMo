@@ -213,16 +213,19 @@ class BLEScanner:
                 # Parse device
                 ble_device = await self._parse_device(device, adv_data)
                 
-                # Update or add to cache
+                # Update or add to cache. Key by a normalized (upper-case) address so the
+                # same device isn't double-counted when bleak reports mixed case across
+                # platforms, and so get_device() (which upper-cases) can find it.
+                addr = device.address.upper()
                 async with self._lock:
-                    if device.address in self._devices:
-                        existing = self._devices[device.address]
+                    if addr in self._devices:
+                        existing = self._devices[addr]
                         existing.last_seen = datetime.now(UTC)
                         existing.seen_count += 1
                         existing.rssi = rssi
                         ble_device = existing
                     else:
-                        self._devices[device.address] = ble_device
+                        self._devices[addr] = ble_device
                         self._stats["total_devices"] += 1
                         if ble_device.is_beacon:
                             self._stats["beacons_found"] += 1
@@ -387,8 +390,9 @@ class MockBLEScanner(BLEScanner):
             device.seen_count += 1
             
             async with self._lock:
-                if device.address not in self._devices:
-                    self._devices[device.address] = device
+                addr = device.address.upper()
+                if addr not in self._devices:
+                    self._devices[addr] = device
                     self._stats["total_devices"] += 1
                     if device.is_beacon:
                         self._stats["beacons_found"] += 1

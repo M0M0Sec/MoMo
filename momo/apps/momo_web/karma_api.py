@@ -52,10 +52,7 @@ def capture_probes():
     duration = data.get("duration", 60)
     
     try:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        probes = loop.run_until_complete(plugin.start_probe_monitor(duration))
-        loop.close()
+        probes = asyncio.run(plugin.start_probe_monitor(duration))
         
         return jsonify({
             "probes": probes,
@@ -122,15 +119,12 @@ def start_karma():
     data = request.json or {}
     
     try:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        result = loop.run_until_complete(plugin.start_karma(
+        result = asyncio.run(plugin.start_karma(
             interface=data.get("interface"),
             channel=data.get("channel", 6),
             ssid_list=data.get("ssid_list"),
             enable_portal=data.get("enable_portal", True),
         ))
-        loop.close()
         
         return jsonify(result)
     except Exception as e:
@@ -148,10 +142,7 @@ def stop_karma():
         return jsonify({"error": "Karma plugin not loaded"}), 500
     
     try:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        result = loop.run_until_complete(plugin.stop_karma())
-        loop.close()
+        result = asyncio.run(plugin.stop_karma())
         
         return jsonify(result)
     except Exception as e:
@@ -192,15 +183,12 @@ def start_mana():
     data = request.json or {}
     
     try:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        result = loop.run_until_complete(plugin.start_mana(
+        result = asyncio.run(plugin.start_mana(
             interface=data.get("interface"),
             channel=data.get("channel", 6),
             loud_ssids=data.get("loud_ssids"),
             eap_enabled=data.get("eap_enabled", True),
         ))
-        loop.close()
         
         return jsonify(result)
     except Exception as e:
@@ -218,10 +206,7 @@ def stop_mana():
         return jsonify({"error": "Karma plugin not loaded"}), 500
     
     try:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        result = loop.run_until_complete(plugin.stop_mana())
-        loop.close()
+        result = asyncio.run(plugin.stop_mana())
         
         return jsonify(result)
     except Exception as e:

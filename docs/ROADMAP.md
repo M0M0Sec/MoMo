@@ -1,6 +1,10 @@
 # MoMo Development Roadmap
 
-> **Version:** 1.6.0 | **Last Updated:** 2025-12-19
+> **Version:** 1.7.0 | **Last Updated:** 2026-07-13
+>
+> Phase numbering is monotonic and aligned with `docs/CHANGELOG.md`. Completed phases
+> run 0.1.0 → 1.7.0; every planned phase carries a version strictly above the latest
+> completed one.
 
 ## 🎯 Vision
 
@@ -171,12 +175,43 @@ MoMo - The ultimate open-source wireless security audit platform combining the b
 
 > **Why:** Pi 5 thermal limits, battery efficiency, performance (Cloud 1000x faster)
 
+### Phase 1.6.1 - Credential Harvesting (MoMo-Creds) ✅
+- [x] `momo/infrastructure/creds/` module (central CredsManager orchestrator)
+- [x] Responder - LLMNR/NBT-NS/mDNS poisoning (`responder.py`)
+- [x] NTLM capture & relay - NTLMv1/v2 via SMB/HTTP (`ntlm.py`)
+- [x] HTTP sniffer - Basic/Digest/Form/Bearer credential capture (`http_sniffer.py`)
+- [x] Kerberos - Kerberoast & AS-REP roast (`kerberos.py`)
+- [x] LDAP enumeration - AD users/groups/computers (`ldap_enum.py`)
+- [x] Hashcat/John export formats
+- [x] `creds_harvester` plugin + `/api/creds/*` REST endpoints
+- [x] Unit + API tests (`test_creds.py`, `test_creds_api.py`)
+
+> **Security:** captured credentials are opt-in (`creds.enabled: false` by default) and
+> encrypted at rest via the Fernet-backed offline sync queue.
+
+### Phase 1.6.2 - Autonomous Attack Engine (Auto-Pwn) ✅
+- [x] `momo/infrastructure/autopwn/` module
+- [x] AutopwnEngine - target discovery & scheduling (`engine.py`)
+- [x] AttackChain - PMKID → Deauth → Evil Twin fallback (`attack_chain.py`)
+- [x] Session persistence & resume after reboot (`session.py`)
+- [x] Target model & prioritization (`target.py`)
+- [x] Safety gates: battery/duration limits, `enabled: false` by default
+- [x] Unit tests (`test_autopwn.py`)
+
+### Phase 1.7.0 - First Boot Wizard ✅
+- [x] Web-based first-boot setup (React UI, Tailwind)
+- [x] Headless config via `/boot/momo-config.yml`
+- [x] OLED QR code + captive portal redirect
+- [x] mDNS Nexus discovery & device registration
+- [x] `momo-firstboot` CLI command
+- [x] 43 unit tests
+
 ---
 
 ## 📅 Planned Phases
 
-### Phase 1.0.0 - Real Hardware & Production
-- [ ] Raspberry Pi 5 deployment
+### Phase 1.8.0 - Production Hardening & Real Hardware
+- [ ] Raspberry Pi 5 field deployment
 - [ ] Multi-adapter stress testing
 - [ ] GPS accuracy validation
 - [ ] Thermal management tuning
@@ -184,21 +219,19 @@ MoMo - The ultimate open-source wireless security audit platform combining the b
 - [ ] Performance optimization
 - [ ] Full documentation review
 
-### Phase 1.4.0 - OLED & Display
-- [ ] SSD1306/SH1106 OLED support
-- [ ] Custom faces/animations
-- [ ] Status display modes
-- [ ] Touch button support
+### Phase 1.9.0 - Display & OLED Enhancements
+- [ ] Custom faces/animations (base SSD1306/SH1106 menu already shipped)
+- [ ] Additional status display modes
 - [ ] e-Paper display option
 
-### Phase 1.6.0 - Mobile App
+### Phase 2.0.0 - Mobile App
 - [ ] React Native app
 - [ ] Real-time sync
 - [ ] Push notifications
 - [ ] Remote control
 - [ ] Offline mode
 
-### Phase 2.0.0 - Mesh Networking
+### Phase 3.0.0 - Mesh Networking
 - [ ] Multi-device coordination
 - [ ] Distributed scanning
 - [ ] Result aggregation
@@ -243,9 +276,11 @@ MoMo - The ultimate open-source wireless security audit platform combining the b
 ### Test Coverage
 | Component | Current | Target |
 |-----------|---------|--------|
-| Unit tests | 445 | 500+ |
-| Integration | 20+ | 50+ |
-| E2E tests | 5+ | 20+ |
+| Test files | 62 | 80+ |
+| Test cases | ~739 | 900+ |
+| Integration | 3 | 20+ |
+| E2E tests | 5 | 20+ |
+| Security tests | 3 | 15+ |
 | Coverage | ~70% | 85%+ |
 
 ### Performance Targets
@@ -278,7 +313,11 @@ Priority areas:
 
 | Version | Date | Highlights |
 |---------|------|------------|
-| 1.6.0 | 2025-12-19 | **Cloud Migration** - Hashcat → Cloud, Evilginx → VPS |
+| Unreleased | 2026-07-13 | **Security Hardening** - auth fail-closed, XSS/CSRF, at-rest encryption, aggressive opt-in |
+| 1.7.0 | 2025-12-24 | **First Boot Wizard** - web setup, headless config, OLED QR |
+| 1.6.2 | 2025-12-20 | **Auto-Pwn** engine (autopwn/) - autonomous attack chaining |
+| 1.6.1 | 2025-12-20 | **MoMo-Creds** (creds/) - Responder/NTLM/HTTP/Kerberos/LDAP |
+| 1.6.0 | 2025-12-19 | **Cloud Migration** - Hashcat → Cloud, Evilginx → VPS (removed) |
 | 1.5.2 | 2025-12-17 | Management network, headless operation |
 | 1.5.1 | 2025-12-16 | Hardware auto-detection, device registry |
 | 1.5.0 | 2025-12-15 | SDR integration (RTL-SDR, HackRF) |

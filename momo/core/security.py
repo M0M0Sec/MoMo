@@ -50,10 +50,13 @@ def sanitize_path(path: str, base_dir: Path) -> Path | None:
     Returns resolved path if safe, None if attack detected.
     """
     try:
-        # Resolve the path
-        target = (base_dir / path).resolve()
-        # Check it's still under base_dir
-        if not str(target).startswith(str(base_dir.resolve())):
+        base = base_dir.resolve()
+        # Resolve the requested path relative to the base
+        target = (base / path).resolve()
+        # SECURITY: use is_relative_to, NOT str.startswith. A prefix string match lets a
+        # sibling directory escape the sandbox — e.g. base "/data/logs" would wrongly
+        # accept "/data/logs_evil/secret" because the string starts with "/data/logs".
+        if not target.is_relative_to(base):
             return None  # Directory traversal attempt
         return target
     except Exception:
@@ -156,13 +159,14 @@ def is_local_request(remote_addr: str) -> bool:
 def constant_time_compare(a: str, b: str) -> bool:
     """
     Compare two strings in constant time to prevent timing attacks.
+
+    Delegates to the vetted stdlib primitive rather than a hand-rolled loop
+    (the previous implementation returned early on length mismatch, leaking the
+    length via timing).
     """
-    if len(a) != len(b):
-        return False
-    result = 0
-    for x, y in zip(a.encode(), b.encode()):
-        result |= x ^ y
-    return result == 0
+    import hmac
+
+    return hmac.compare_digest(a.encode(), b.encode())
 
 
 # =============================================================================

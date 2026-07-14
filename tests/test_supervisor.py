@@ -1,3 +1,5 @@
+import sys
+
 from momo.tools.supervisor import ChildSpec, ProcessSupervisor
 
 
@@ -15,7 +17,7 @@ def test_backoff_progression_and_fallback(monkeypatch):
         jitter_frac=0.0,
         fault_injection=True,
     )
-    spec = ChildSpec(name="testproc", start_cmd=["python", "-c", "print('ok')"], enabled=True)
+    spec = ChildSpec(name="testproc", start_cmd=[sys.executable, "-c", "print('ok')"], enabled=True)
 
     # Replace sleep to avoid delays
     monkeypatch.setattr("time.sleep", lambda s: None)

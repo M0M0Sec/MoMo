@@ -10,35 +10,33 @@ MoMo is designed for **authorized security testing and educational purposes only
 - Respect local laws and regulations
 - The developers are not responsible for misuse
 
-## 🔥 Aggressive Mode (Default)
+## 🔒 Secure-by-Default (Aggressive Mode is Opt-In)
 
-MoMo is configured for **full offensive capability** by default:
+Active attacks are **OFF by default** — MoMo does not attack any network out of the box
+(roadmap 1.1). Passive scanning is always available; anything that transmits requires the
+operator to explicitly enable aggressive mode.
 
 | Feature | Status | Description |
 |---------|--------|-------------|
 | Passive Scanning | ✅ Always | WiFi/BLE discovery |
-| Deauth Attacks | ✅ Enabled | mdk4/aireplay-ng |
-| Packet Injection | ✅ Enabled | Frame injection |
-| Evil Twin | ✅ Enabled | Rogue AP creation |
-| PMKID Capture | ✅ Enabled | Clientless attack |
-| Handshake Capture | ✅ Enabled | EAPOL capture |
-| Local Cracking | ✅ Enabled | John (local) / Cloud (Hashcat) |
+| Deauth Attacks | ⚙️ Opt-in | Disabled until `aggressive.enabled: true` |
+| Packet Injection | ⚙️ Opt-in | Frame injection |
+| Evil Twin | ⚙️ Opt-in | Rogue AP creation |
+| PMKID Capture | ⚙️ Opt-in | Clientless attack |
+| Handshake Capture | ⚙️ Opt-in | EAPOL capture |
+| Local Cracking | ⚙️ Opt-in | John (local) |
 
-### No Software Restrictions
+### Guardrails when enabled
 
 ```yaml
-# configs/momo.yml - Aggressive defaults
+# configs/momo.yml — safe defaults
 aggressive:
-  enabled: true
-  require_ack_env: false      # No confirmation needed
+  enabled: false              # OFF by default; operator must opt in
   deauth:
-    enabled: true
-    max_per_minute: 0         # Unlimited
-    burst_limit: 0            # Unlimited
-  whitelist: []               # No whitelist
-  blacklist: []               # No blacklist
-  quiet_hours: null           # No quiet hours
-  panic_file: null            # No panic file
+    max_per_minute: 100       # rate-limited to bound floods (0 = unlimited, explicit)
+  whitelist: []               # optional focus list
+  blacklist: []               # protect your own networks
+  panic_file: null            # optional kill-switch
 ```
 
 ### Physical Security Note
@@ -46,6 +44,24 @@ aggressive:
 > **Operator Responsibility:** Physical security measures (location, timing, RF shielding) are the operator's responsibility. Software does not impose limits.
 
 MoMo prioritizes a secure-by-default posture. Aggressive actions are disabled unless explicitly allowed and acknowledged. On first boot, network-facing components are enabled on LAN with a strong token; you can change binds to `127.0.0.1` later.
+
+## ⚠️ Third-Party Plugins (`momo/apps/momo_plugins/`)
+
+The `momo/apps/momo_plugins/` directory contains **~50 vendored, third-party** plugins
+ported from the Pwnagotchi ecosystem (see `docs/PLUGINS_CREDITS.md`). They are **not
+audited** to MoMo's standards and several use dangerous patterns:
+
+- `os.system(...)` / `subprocess(..., shell=True)` with interpolated values → **command
+  injection** risk if fed untrusted input.
+- Bare `except:` blocks that hide failures.
+
+**Guidance:**
+- Treat these as untrusted code. Only enable a plugin you have read and trust.
+- The core loader refuses plugins from **world-writable** directories/files (roadmap 4.8),
+  which blocks the "attacker drops a `.py`" escalation — but it does **not** vet plugin
+  logic.
+- First-party code under `momo/core`, `momo/infrastructure`, `momo/apps/momo_web` avoids
+  `shell=True` and uses argument lists; prefer writing new plugins that way.
 
 ## SSH Hardening (docs only)
 

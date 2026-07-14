@@ -222,7 +222,8 @@ class SDRManager:
         device = self._devices[device_index]
         
         try:
-            if device.device_type == SDRType.RTL_SDR:
+            # RTL-SDR and RTL-SDR Blog V4 both use the pyrtlsdr driver.
+            if device.device_type in (SDRType.RTL_SDR, SDRType.RTL_SDR_V4):
                 from rtlsdr import RtlSdr
                 self._sdr = RtlSdr(device.device_index)
                 self._sdr.sample_rate = self.config.sample_rate
@@ -230,7 +231,15 @@ class SDRManager:
                 self._sdr.gain = self.config.gain
                 if self.config.ppm_correction:
                     self._sdr.freq_correction = self.config.ppm_correction
-            
+            else:
+                # HackRF/YARD Stick/LimeSDR are not wired up yet — fail honestly instead
+                # of reporting the device as open while capture silently returns nothing.
+                logger.warning(
+                    "SDR type %s is not supported yet (only RTL-SDR). See docs/FEATURE_STATUS.md",
+                    device.device_type.value,
+                )
+                return False
+
             device.is_open = True
             device.current_freq_hz = self.config.center_freq_hz
             device.current_sample_rate = self.config.sample_rate

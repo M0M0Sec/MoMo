@@ -12,13 +12,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import secrets
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -132,7 +130,7 @@ class WizardServer:
         network_manager=None,
         nexus_discovery=None,
         config_generator=None,
-        static_dir: Optional[Path] = None,
+        static_dir: Path | None = None,
     ):
         """
         Initialize wizard server.
@@ -315,12 +313,11 @@ class WizardServer:
                         status_code=400,
                         detail="AP password must be at least 8 characters"
                     )
-            else:  # client mode
-                if not request.client.ssid:
-                    raise HTTPException(
-                        status_code=400,
-                        detail="Client SSID is required"
-                    )
+            elif not request.client.ssid:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Client SSID is required"
+                )
             
             self.config_data["network"] = {
                 "mode": request.mode,
@@ -450,9 +447,10 @@ class WizardServer:
                 
                 logger.info("Setup completed successfully")
                 
-                # Schedule restart (give time for response)
-                asyncio.create_task(self._schedule_restart())
-                
+                # Schedule restart (give time for response). Keep a reference so the
+                # task is not garbage-collected mid-flight.
+                self._restart_task = asyncio.create_task(self._schedule_restart())
+
                 return JSONResponse(
                     content={
                         "success": True,
@@ -469,13 +467,13 @@ class WizardServer:
                 raise HTTPException(
                     status_code=500,
                     detail=f"Permission denied - run with sudo: {e}"
-                )
+                ) from e
             except Exception as e:
                 logger.error(f"Failed to complete setup: {e}", exc_info=True)
                 raise HTTPException(
                     status_code=500,
                     detail=str(e)
-                )
+                ) from e
         
         @app.post("/api/reset")
         async def reset_wizard():
@@ -511,7 +509,7 @@ class WizardServer:
         
         if network.get("mode") == "ap":
             # Redirect to management AP
-            return f"http://192.168.4.1:8082"
+            return "http://192.168.4.1:8082"
         else:
             # Client mode - IP will be different
             return "http://momo.local:8082"
@@ -690,7 +688,7 @@ def create_wizard_app(
     network_manager=None,
     nexus_discovery=None,
     config_generator=None,
-    static_dir: Optional[Path] = None,
+    static_dir: Path | None = None,
 ) -> FastAPI:
     """
     Factory function to create the wizard FastAPI app.

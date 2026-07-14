@@ -233,3 +233,47 @@ class TestErrorMessages:
             assert "/root/" not in data
             assert "C:\\" not in data
 
+
+class TestAuthBypassDefaults:
+    """Regression tests for roadmap tasks 0.1 (LAN auth bypass) and 0.2 (fail-open)."""
+
+    def test_lan_ip_not_auto_authenticated_by_default(self, secure_client):
+        """0.1: A private-network client must NOT be auto-authenticated by default.
+
+        allow_local_unauth defaults to False, so a request coming from 192.168.x.x
+        without a valid token must be rejected instead of silently granted access.
+        """
+        for ip in ("192.168.1.50", "10.0.0.5", "172.20.1.1", "127.0.0.1"):
+            response = secure_client.get(
+                "/api/captures", environ_base={"REMOTE_ADDR": ip}
+            )
+            assert response.status_code in (401, 302), (
+                f"LAN IP {ip} was auto-authenticated — auth bypass regression"
+            )
+
+    def test_default_config_disables_local_unauth(self):
+        """0.1: The insecure default must be off in the config model itself."""
+        from momo.config import MomoConfig
+
+        cfg = MomoConfig()
+        assert cfg.web.allow_local_unauth is False
+        assert cfg.web.allow_query_token is False
+
+    def test_missing_token_fails_closed(self):
+        """0.2: With auth required but no token configured, access is refused (503)."""
+        from momo.config import MomoConfig
+        from momo.apps.momo_web import create_app
+
+        os.environ.pop("MOMO_UI_TOKEN", None)
+        config = MomoConfig()
+        config.web.require_token = True
+        config.web.allow_local_unauth = False
+        app = create_app(config)
+        app.config["TESTING"] = True
+        client = app.test_client()
+
+        response = client.get("/api/captures")
+        # Must NOT be 200 (the old fail-open behaviour); setup-required or unauthorized.
+        assert response.status_code in (503, 401, 302)
+        assert response.status_code != 200
+

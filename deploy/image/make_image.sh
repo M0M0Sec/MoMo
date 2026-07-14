@@ -33,7 +33,10 @@ IMG_VERSION="${IMG_VERSION:-$(date +%Y%m%d)}"
 RELEASE="bookworm"
 TARGET_HOSTNAME="momo"
 FIRST_USER_NAME="pi"
-FIRST_USER_PASS="raspberry"
+# SECURITY: never bake a shared default OS password into the image. Pin one by exporting
+# FIRST_USER_PASS before building; otherwise a unique random password is generated per
+# build and printed below so the builder can record it.
+FIRST_USER_PASS="${FIRST_USER_PASS:-$(openssl rand -base64 12 2>/dev/null || head -c 9 /dev/urandom | base64)}"
 LOCALE="en_GB.UTF-8"
 TIMEZONE="UTC"
 KEYBOARD="us"
@@ -159,6 +162,10 @@ PI_GEN_RELEASE=bookworm
 # Use Raspberry Pi archive
 APT_PROXY=""
 EOF
+
+    # Surface the OS login password so the builder can record it (it is unique per build
+    # unless FIRST_USER_PASS was pinned in the environment).
+    log "OS login: user '${FIRST_USER_NAME}' password '${FIRST_USER_PASS}' (change after first login)"
 
     # Ensure scripts are executable
     log "Setting script permissions..."

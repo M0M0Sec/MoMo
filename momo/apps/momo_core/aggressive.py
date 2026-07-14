@@ -1,8 +1,9 @@
 """
-Aggressive Mode Gate - FULL OFFENSIVE with TARGET SELECTION
+Aggressive Mode Gate - opt-in offensive actions with target selection.
 
-All attacks are allowed by default. No rate limiting, no quiet hours,
-no panic file, no acknowledgment required.
+SECURITY: aggressive mode is OFF by default (cfg.enabled=False); no active attack
+passes the gate until the operator explicitly enables it. When enabled, per-minute
+rate limits bound accidental floods (set the limit to 0 for unlimited).
 
 TARGET SELECTION (Optional):
 - Blacklist: Never attack these (e.g., your own networks)
@@ -112,25 +113,30 @@ def check_gate(
     - Whitelist: Focus on specific targets
     
     Blocks if:
+    - cfg.enabled is False (default — aggressive mode is opt-in)
     - dry_run is True
-    - cfg.enabled is False
-    - Target is blacklisted
-    - Target not in whitelist (when whitelist is set)
+    - Target is blacklisted / not in whitelist (when whitelist is set)
+    - The per-minute rate limit for this action is exhausted (0 = unlimited)
     """
-    # Only check if aggressive is explicitly disabled
+    # Aggressive mode is opt-in; blocked unless explicitly enabled by the operator.
     if not cfg.enabled:
         return GateResult(False, reason="disabled", action=action)
-    
+
     # Dry run mode (for testing only)
     if dry_run:
         return GateResult(False, reason="dry_run", action=action)
-    
+
     # TARGET SELECTION: Blacklist/Whitelist (operator safety)
     allowed, reason = _check_target_selection(ssid, bssid, cfg)
     if not allowed:
         return GateResult(False, reason=reason, action=action)
-    
-    # ALL OTHER ACTIONS ALLOWED - NO RATE LIMITS
+
+    # RATE LIMITING: bound accidental floods. TokenBucket with capacity 0 is unlimited,
+    # so operators who set max_*_per_min=0 keep the old no-limit behaviour.
+    bucket = state.assoc_bucket if action == "assoc" else state.deauth_bucket
+    if not bucket.try_take():
+        return GateResult(False, reason="rate_limited", action=action)
+
     return GateResult(True, action=action)
 
 

@@ -191,12 +191,39 @@ class TestManagementNetworkManager:
         """Test initial status."""
         config = ManagementNetworkConfig()
         manager = ManagementNetworkManager(config)
-        
+
         status = manager.get_status()
-        
+
         assert status.enabled is True
         assert status.mode == ManagementMode.AP
         assert status.status == ConnectionStatus.DISCONNECTED
+
+    def test_no_hardcoded_ap_password(self, tmp_path):
+        """Task 0.5 — empty ap_password must yield a generated per-device key, never a shared default."""
+        from pathlib import Path
+
+        config = ManagementNetworkConfig()  # ap_password defaults to ""
+        manager = ManagementNetworkManager(config)
+        manager._ap_password_file = Path(tmp_path) / ".momo_ap_password"
+
+        hostapd_conf = manager._generate_hostapd_config()
+
+        # The old shared secret must be gone, and no empty passphrase may be written.
+        assert "MoMoAdmin2024!" not in hostapd_conf
+        assert "wpa_passphrase=\n" not in hostapd_conf
+        passphrase = manager._effective_ap_password()
+        assert len(passphrase) >= 8
+        assert f"wpa_passphrase={passphrase}" in hostapd_conf
+        # Generated password is persisted with owner-only permissions and reused.
+        assert manager._ap_password_file.exists()
+        assert manager._effective_ap_password() == passphrase
+
+    def test_explicit_ap_password_preserved(self):
+        """A configured passphrase must be used verbatim (no override by the generator)."""
+        config = ManagementNetworkConfig(ap_password="MyStrongPass99")
+        manager = ManagementNetworkManager(config)
+        assert manager._effective_ap_password() == "MyStrongPass99"
+        assert "wpa_passphrase=MyStrongPass99" in manager._generate_hostapd_config()
     
     def test_get_whitelist_ap_mode(self):
         """Test whitelist generation for AP mode."""
@@ -271,14 +298,15 @@ class TestManagementNetworkManager:
         assert host == "192.168.4.1"
         assert port == 8082
     
-    def test_get_web_bind_address_all(self):
-        """Test web bind when not bound to management."""
+    def test_get_web_bind_address_fallback_is_loopback(self):
+        """Task 1.2 — the fallback must be loopback, not 0.0.0.0 (no exposure on attack ifaces)."""
         config = ManagementNetworkConfig(bind_web_to_management=False)
         manager = ManagementNetworkManager(config)
-        
+
         host, port = manager.get_web_bind_address()
-        
-        assert host == "0.0.0.0"
+
+        assert host == "127.0.0.1"
+        assert port == 8082
     
     def test_hostapd_config_generation(self):
         """Test hostapd config file generation."""

@@ -5,12 +5,10 @@ Optionally relays hashes to target systems.
 """
 
 import asyncio
-import hashlib
-import struct
-import socket
 import logging
+import struct
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Optional, Callable
 from datetime import datetime
 from enum import Enum, auto
 
@@ -35,7 +33,7 @@ class NTLMHash:
     source_port: int
     challenge: str
     response: str
-    target_info: Optional[str] = None
+    target_info: str | None = None
     
     @property
     def hashcat_format(self) -> str:
@@ -64,7 +62,7 @@ class NTLMCaptureConfig:
     http_port: int = 80
     enable_smb: bool = True
     enable_http: bool = True
-    challenge: Optional[bytes] = None  # Fixed challenge for testing
+    challenge: bytes | None = None  # Fixed challenge for testing
     
     # Filtering
     target_users: list[str] = field(default_factory=list)
@@ -78,7 +76,7 @@ class NTLMNegotiateMessage:
     MESSAGE_TYPE = 1
     
     @classmethod
-    def parse(cls, data: bytes) -> Optional[dict]:
+    def parse(cls, data: bytes) -> dict | None:
         """Parse NTLM Negotiate message."""
         try:
             if not data.startswith(cls.SIGNATURE):
@@ -155,7 +153,7 @@ class NTLMAuthenticateMessage:
     MESSAGE_TYPE = 3
     
     @classmethod
-    def parse(cls, data: bytes) -> Optional[dict]:
+    def parse(cls, data: bytes) -> dict | None:
         """Parse NTLM Authenticate message and extract hash."""
         try:
             if not data.startswith(cls.SIGNATURE):
@@ -219,7 +217,7 @@ class SMBServer:
         self.port = port
         self.challenge = challenge
         self.callback = callback
-        self._server: Optional[asyncio.Server] = None
+        self._server: asyncio.Server | None = None
         self._running = False
     
     async def start(self) -> None:
@@ -261,7 +259,7 @@ class SMBServer:
                     ntlm_data = data[ntlm_offset:]
                     await self._process_ntlm(ntlm_data, addr, writer)
                 
-        except asyncio.TimeoutError:
+        except TimeoutError:
             pass
         except Exception as e:
             logger.debug(f"SMB handler error: {e}")
@@ -330,7 +328,7 @@ class HTTPNTLMServer:
         self.port = port
         self.challenge = challenge
         self.callback = callback
-        self._server: Optional[asyncio.Server] = None
+        self._server: asyncio.Server | None = None
         self._running = False
     
     async def start(self) -> None:
@@ -431,7 +429,7 @@ class HTTPNTLMServer:
                 writer.write(response)
                 await writer.drain()
                 
-        except asyncio.TimeoutError:
+        except TimeoutError:
             pass
         except Exception as e:
             logger.debug(f"HTTP NTLM error: {e}")
@@ -450,12 +448,12 @@ class HTTPNTLMServer:
 class NTLMCapture:
     """NTLM hash capture orchestrator."""
     
-    def __init__(self, config: Optional[NTLMCaptureConfig] = None):
+    def __init__(self, config: NTLMCaptureConfig | None = None):
         self.config = config or NTLMCaptureConfig()
         self._hashes: list[NTLMHash] = []
         self._servers: list = []
         self._running = False
-        self._on_hash_callback: Optional[Callable[[NTLMHash], None]] = None
+        self._on_hash_callback: Callable[[NTLMHash], None] | None = None
         
         # Generate or use fixed challenge
         self._challenge = self.config.challenge or self._generate_challenge()
@@ -562,7 +560,7 @@ class NTLMRelay:
         self.config = config
         self._results: list[dict] = []
     
-    async def relay(self, ntlm_data: bytes, source: str) -> Optional[dict]:
+    async def relay(self, ntlm_data: bytes, source: str) -> dict | None:
         """Relay NTLM authentication to target."""
         # This is a simplified implementation
         # Real relay needs full protocol support
@@ -583,17 +581,17 @@ class NTLMRelay:
             logger.error(f"Relay failed: {e}")
             return None
     
-    async def _relay_smb(self, ntlm_data: bytes) -> Optional[dict]:
+    async def _relay_smb(self, ntlm_data: bytes) -> dict | None:
         """Relay to SMB target."""
         # Placeholder - needs full SMB implementation
         return {"status": "not_implemented", "protocol": "smb"}
     
-    async def _relay_http(self, ntlm_data: bytes) -> Optional[dict]:
+    async def _relay_http(self, ntlm_data: bytes) -> dict | None:
         """Relay to HTTP target."""
         # Placeholder - needs full HTTP NTLM implementation
         return {"status": "not_implemented", "protocol": "http"}
     
-    async def _relay_ldap(self, ntlm_data: bytes) -> Optional[dict]:
+    async def _relay_ldap(self, ntlm_data: bytes) -> dict | None:
         """Relay to LDAP target."""
         # Placeholder - needs full LDAP implementation
         return {"status": "not_implemented", "protocol": "ldap"}

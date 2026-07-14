@@ -147,10 +147,9 @@ def refresh_capabilities():
     import asyncio
     
     manager = _get_manager()
-    
-    loop = asyncio.new_event_loop()
+
     try:
-        result = loop.run_until_complete(manager.refresh())
+        result = asyncio.run(manager.refresh())
         return jsonify({
             "success": True,
             "capabilities": result,
@@ -160,8 +159,6 @@ def refresh_capabilities():
             "success": False,
             "error": str(e),
         }), 500
-    finally:
-        loop.close()
 
 
 @capability_bp.route("/plugins/disabled", methods=["GET"])

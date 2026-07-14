@@ -75,7 +75,7 @@ class MenuItem(ABC):
         self.item_type = item_type
         self.icon = icon
         self.enabled = enabled
-        self.parent: "Menu | None" = None
+        self.parent: Menu | None = None
     
     @abstractmethod
     async def execute(self) -> "Menu | None":

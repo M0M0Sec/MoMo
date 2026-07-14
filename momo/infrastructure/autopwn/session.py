@@ -13,7 +13,7 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Any
 
-from momo.infrastructure.autopwn.target import Target, TargetStatus, TargetType
+from momo.infrastructure.autopwn.target import Target
 
 logger = logging.getLogger(__name__)
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import argparse
 import shutil
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 
@@ -37,11 +37,11 @@ def collect(src: Path, dest: Path, since: timedelta) -> int:
     """Collect pcapng files modified within the time window."""
     dest.mkdir(parents=True, exist_ok=True)
     copied = 0
-    threshold = datetime.utcnow() - since
+    threshold = datetime.now(UTC) - since
 
     for day in src.glob("*/**/*.pcapng"):
         try:
-            mtime = datetime.utcfromtimestamp(day.stat().st_mtime)
+            mtime = datetime.fromtimestamp(day.stat().st_mtime, UTC)
             if mtime >= threshold:
                 shutil.copy2(day, dest / day.name)
                 copied += 1
@@ -58,7 +58,7 @@ def main() -> None:
     args = ap.parse_args()
     since = parse_since(args.since)
     count = collect(Path(args.src), Path(args.dest), since)
-    threshold = datetime.utcnow() - since
+    threshold = datetime.now(UTC) - since
     print(f"Copied {count} files since {threshold.isoformat()} into {args.dest}")
 
 

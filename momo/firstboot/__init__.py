@@ -17,13 +17,13 @@ from __future__ import annotations
 
 # Lazy imports to avoid circular dependencies
 __all__ = [
-    "FirstBootDetector",
     "BootMode",
-    "NetworkManager", 
-    "create_wizard_app",
-    "NexusDiscovery",
     "ConfigGenerator",
+    "FirstBootDetector",
+    "NetworkManager",
+    "NexusDiscovery",
     "SetupOLED",
+    "create_wizard_app",
 ]
 
 

@@ -44,11 +44,9 @@ def start_attack():
     template = data.get("template", "generic")
 
     try:
-        loop = asyncio.new_event_loop()
-        result = loop.run_until_complete(
+        result = asyncio.run(
             plugin.start_attack(ssid, channel, bssid, template)
         )
-        loop.close()
         return jsonify(result)
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
@@ -62,9 +60,7 @@ def stop_attack():
         return jsonify({"error": "Evil Twin not available"}), 503
 
     try:
-        loop = asyncio.new_event_loop()
-        result = loop.run_until_complete(plugin.stop_attack())
-        loop.close()
+        result = asyncio.run(plugin.stop_attack())
         return jsonify(result)
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500

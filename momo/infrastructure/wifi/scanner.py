@@ -340,11 +340,41 @@ class WiFiScanner:
                 if match:
                     current["rssi"] = int(match.group(1))
 
-            elif "WPA" in line or "RSN" in line:
-                current["encryption"] = "wpa2"
+            elif "Authentication suites:" in line:
+                # Authoritative: the AKM suites tell WPA2 (PSK) from WPA3 (SAE),
+                # Enhanced Open (OWE) and Enterprise (802.1X). Appears after the
+                # RSN:/WPA: header, so we use the current block to place PSK.
+                suites = line.split(":", 1)[1]
+                if "SAE" in suites:
+                    current["encryption"] = "wpa3"  # incl. PSK+SAE transition mode
+                elif "OWE" in suites:
+                    current["encryption"] = "owe"
+                elif "802.1X" in suites or "EAP" in suites:
+                    if current.get("encryption") not in ("wpa3", "owe"):
+                        current["encryption"] = "wpa2-enterprise"
+                elif "PSK" in suites:
+                    # PSK under the RSN block = WPA2; under the vendor WPA block = WPA1.
+                    if current.get("_block") == "wpa1":
+                        if current.get("encryption") == "open":
+                            current["encryption"] = "wpa"
+                    elif current.get("encryption") not in ("wpa3", "owe", "wpa2-enterprise"):
+                        current["encryption"] = "wpa2"
+
+            elif line.startswith("RSN:"):
+                # RSN present → WPA2/WPA3 family; refined by the auth-suites line.
+                current["_block"] = "rsn"
+                if current.get("encryption") in ("open", "wep", "wpa"):
+                    current["encryption"] = "wpa2"
+
+            elif line.startswith("WPA:"):
+                # Vendor WPA1 IE (only downgrade from open; RSN wins if also present).
+                current["_block"] = "wpa1"
+                if current.get("encryption") == "open":
+                    current["encryption"] = "wpa"
 
             elif "WEP" in line:
-                current["encryption"] = "wep"
+                if current.get("encryption") == "open":
+                    current["encryption"] = "wep"
 
             elif "WPS" in line:
                 current["wps"] = True

@@ -1,19 +1,37 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# ==============================================================================
+# MoMo systemd setup
+# ------------------------------------------------------------------------------
+# Installs the momo.service unit, its env drop-in and the default config, then
+# enables the service. This script deliberately does NOT sync/copy the source
+# tree into /opt/momo -- repository management is the installer's job
+# (deploy/install.sh -> ensure_repo). A previous version had a second installer
+# script (rsync -a --delete from the current directory) pasted in below; that
+# was a copy-paste bug that could wipe user config/token/venv under /opt/momo,
+# and it has been removed.
+# ==============================================================================
+
 log(){ echo "[setup_systemd] $*"; }
 
 UNIT_DIR=/etc/systemd/system
 CONF_DIR=/etc/momo
 DEFAULTS=/etc/default/momo
 REPO_DIR=${REPO_DIR:-/opt/momo}
+DROPIN_DIR="$UNIT_DIR/momo.service.d"
+ENV_CONF="$DROPIN_DIR/env.conf"
 
 mkdir -p "$CONF_DIR"
 mkdir -p "$REPO_DIR"
-mkdir -p "$UNIT_DIR/momo.service.d"
-touch "$UNIT_DIR/momo.service.d/env.conf"
 
-# Ensure config exists once
+# Ensure the env drop-in exists with restrictive permissions.
+# env.conf may contain MOMO_UI_TOKEN, so it must not be world-readable.
+mkdir -p "$DROPIN_DIR"
+touch "$ENV_CONF"
+chmod 600 "$ENV_CONF"
+
+# Ensure config exists once (never overwrite an existing one)
 if [ ! -f "$CONF_DIR/momo.yml" ]; then
   if [ -f "$REPO_DIR/configs/momo.yml" ]; then
     cp "$REPO_DIR/configs/momo.yml" "$CONF_DIR/momo.yml"
@@ -33,63 +51,17 @@ EOF
   log "Created $DEFAULTS"
 fi
 
-# Choose unit based on venv presence
+# Choose unit source based on venv presence
 if [ -x "$REPO_DIR/.venv/bin/momo" ]; then
   install -m 0644 "$REPO_DIR/deploy/systemd/momo.service" "$UNIT_DIR/momo.service"
   USED_UNIT=momo.service
 else
   install -m 0644 "$REPO_DIR/deploy/systemd/momo-global.service" "$UNIT_DIR/momo.service"
-  USED_UNIT=momo.service
+  USED_UNIT=momo-global.service
 fi
-
-# Ensure drop-in env directory exists
-mkdir -p "$UNIT_DIR/momo.service.d"
-touch "$UNIT_DIR/momo.service.d/env.conf"
 
 systemctl daemon-reload
 systemctl enable --now momo.service
-log "Enabled momo.service using unit: $USED_UNIT"
+log "Enabled momo.service (source unit: $USED_UNIT)"
 log "ExecStart: $(systemctl show -p ExecStart momo | cut -d= -f2-)"
 log "Config: $CONF_DIR/momo.yml"
-
-#!/usr/bin/env bash
-set -euo pipefail
-
-SRC_DIR=${1:-$(pwd)}
-DEST_DIR=/opt/momo
-ENABLE_OLED=${ENABLE_OLED:-0}
-NO_START=${NO_START:-0}
-FORCE_SYNC=${FORCE_SYNC:-1}
-
-echo "[momo] Installing to ${DEST_DIR} from ${SRC_DIR}"
-
-sudo mkdir -p "${DEST_DIR}"
-if [[ ! -d "${DEST_DIR}/.git" || "${FORCE_SYNC}" == "1" ]]; then
-  echo "[momo] Syncing repository contents..."
-  sudo rsync -a --delete --exclude ".git" "${SRC_DIR}/" "${DEST_DIR}/"
-fi
-
-echo "[momo] Installing Python package (editable)"
-sudo python3 -m pip install --upgrade pip >/dev/null
-sudo pip3 install -e "${DEST_DIR}" >/dev/null
-
-echo "[momo] Installing systemd unit files"
-sudo cp -f "${DEST_DIR}/deploy/systemd/momo.service" /etc/systemd/system/momo.service
-sudo cp -f "${DEST_DIR}/deploy/systemd/momo-oled.service" /etc/systemd/system/momo-oled.service
-sudo systemctl daemon-reload
-sudo systemctl enable momo.service
-if [[ "${ENABLE_OLED}" == "1" ]]; then
-  sudo systemctl enable momo-oled.service
-fi
-
-if [[ "${NO_START}" != "1" ]]; then
-  echo "[momo] Starting services"
-  sudo systemctl restart momo.service
-  if [[ "${ENABLE_OLED}" == "1" ]]; then
-    sudo systemctl restart momo-oled.service || true
-  fi
-fi
-
-echo "[momo] Done. Use 'systemctl status momo' to verify."
-
-

@@ -20,6 +20,9 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+# One-time guard so the "HID output is a stub" warning is not logged per keystroke.
+_HID_STUB_WARNED = False
+
 # HID keycodes (USB HID specification)
 KEYCODES: dict[str, int] = {
     "a": 0x04, "b": 0x05, "c": 0x06, "d": 0x07, "e": 0x08, "f": 0x09,
@@ -195,8 +198,18 @@ class HIDInjector:
         return bytes([modifier, 0, keycode, 0, 0, 0, 0, 0])
     
     async def _send_report(self, report: bytes) -> None:
-        """Send HID report to connected device."""
-        # In real implementation, this writes to /dev/hidg0 or uses D-Bus
+        """Send HID report to the connected device.
+
+        STUB: real HID output (writing to /dev/hidg0 or the BlueZ input profile) is not
+        implemented, so NO keystrokes are actually delivered to any device. Metrics still
+        increment. See docs/FEATURE_STATUS.md.
+        """
+        global _HID_STUB_WARNED  # noqa: PLW0603 — module-level one-time warning guard
+        if not _HID_STUB_WARNED:
+            logger.warning(
+                "HID injection is a STUB — reports are logged, not sent to a real device"
+            )
+            _HID_STUB_WARNED = True
         logger.debug("HID report: %s", report.hex())
     
     async def _cmd(self, cmd: list[str]) -> None:

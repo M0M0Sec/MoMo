@@ -1,283 +1,267 @@
 # MoMo Test Haritası
 
-> **Version:** 1.3.0 | **Tarih:** 2025-12-12
+> **Güncelleme:** 2026-07-13 | Gerçek `tests/` ağacı ile hizalandı.
+
+Bu harita `find tests -name "test_*.py"` çıktısıyla birebir doğrulanmıştır.
+Var olmayan dosyalara (ör. `test_gps.py`, `test_wifi_scanner.py`, `test_models.py`,
+`channel_hopper.py`, `test_evilginx.py`) artık atıf yapılmaz.
 
 ## 📊 Test Özeti
 
-| Kategori | Mevcut | Hedef | Durum |
-|----------|--------|-------|-------|
-| Unit Tests | 277 | 300+ | 🟢 |
-| Integration Tests | 5 | 20+ | 🟡 |
-| E2E Tests | 4 | 15+ | 🟡 |
-| Performance Tests | 0 | 10+ | 🔴 |
-| Security Tests | 0 | 15+ | 🔴 |
+| Kategori | Dosya Sayısı | Konum |
+|----------|--------------|-------|
+| Root (paket-üstü) Tests | 10 | `tests/` |
+| Unit Tests | 41 | `tests/unit/` |
+| Integration Tests | 3 | `tests/integration/` |
+| E2E Tests | 5 | `tests/e2e/` |
+| Security Tests | 3 | `tests/security/` |
+| **Toplam** | **62 dosya / ~739 test** | |
 
 ---
 
 ## 🧪 Test Kategorileri
 
-### 1. Unit Tests (Birim Testleri)
+### 1. Root-Level Tests (`tests/`)
 
-Her modülün izole test edilmesi.
+Paket geneli davranışları test eden üst düzey testler.
 
-#### ✅ Mevcut Unit Tests
+| Test Dosyası | Kapsam |
+|--------------|--------|
+| `test_bettercap_args.py` | Bettercap argüman üretimi |
+| `test_cli.py` | Typer CLI komutları / argüman parsing |
+| `test_config.py` | Pydantic config yükleme ve doğrulama |
+| `test_core.py` | Çekirdek servis döngüsü |
+| `test_oled_softfail.py` | OLED yoksa yumuşak hata (soft-fail) |
+| `test_plugins.py` | Plugin temel davranışı |
+| `test_plugins_config.py` | Plugin config çözümleme |
+| `test_rotate_now.py` | Log rotasyonu |
+| `test_storage_manager.py` | Depolama kotası yönetimi |
+| `test_supervisor.py` | Supervisor auto-restart / backoff |
 
-| Modül | Test Dosyası | Test Sayısı | Durum |
-|-------|-------------|-------------|-------|
-| Config | `test_config.py` | 12 | ✅ |
-| Events | `test_events.py` | 8 | ✅ |
-| Models | `test_models.py` | 15 | ✅ |
-| GPS | `test_gps.py` | 10 | ✅ |
-| WiFi Scanner | `test_wifi_scanner.py` | 14 | ✅ |
-| Radio Manager | `test_radio_manager.py` | 18 | ✅ |
-| Capture Manager | `test_capture_manager.py` | 18 | ✅ |
-| Capture Repository | `test_capture_repository.py` | 13 | ✅ |
-| BLE Scanner | `test_ble_scanner.py` | 12 | ✅ |
-| BLE Expansion | `test_ble_expansion.py` | 26 | ✅ |
-| Evil Twin | `test_eviltwin.py` | 15 | ✅ |
-| Cracking | `test_cracking.py` | 18 | ✅ |
-| John Manager | `test_john_manager.py` | 15 | ✅ |
-| Plugin System | `test_plugin_system.py` | 20 | ✅ |
-| ~~Evilginx~~ | ~~`test_evilginx.py`~~ | ~~22~~ | ❌ Removed v1.6.0 |
-| WPA3 | `test_wpa3.py` | 18 | ✅ |
-| Karma/MANA | `test_karma_mana.py` | 24 | ✅ |
+### 2. Unit Tests (`tests/unit/`)
 
-#### 🔲 Eksik Unit Tests
+Her modülün izole test edilmesi. **41 dosya.**
 
-| Modül | Öncelik | Gerekli Testler |
-|-------|---------|-----------------|
-| CLI | Yüksek | Argüman parsing, komut çalıştırma |
-| Web Routes | Yüksek | Her route için response kontrolü |
-| SSE | Orta | Event streaming, connection handling |
-| Database | Orta | Migration, transaction rollback |
-| Security | Yüksek | Token validation, rate limiting |
+| Test Dosyası | Test Edilen Modül |
+|--------------|-------------------|
+| `test_active_wifi.py` | `apps/momo_plugins/active_wifi.py` |
+| `test_aggressive_gate.py` | Agresif mod kapısı (`apps/momo_core/aggressive.py`) 🆕 |
+| `test_async_repository.py` | `infrastructure/database/async_repository.py` |
+| `test_autopwn.py` | `infrastructure/autopwn/` (engine, chain, session, target) |
+| `test_ble_expansion.py` | `infrastructure/ble/` (GATT, beacon, HID) |
+| `test_ble_scanner.py` | `infrastructure/ble/scanner.py` |
+| `test_capability.py` | `core/capability.py` |
+| `test_capture_manager.py` | `infrastructure/capture/capture_manager.py` |
+| `test_capture_repository.py` | `infrastructure/database/repository.py` (capture) |
+| `test_config_resolve.py` | `config.py` yol/çözümleme |
+| `test_cracking.py` | `infrastructure/cracking/` |
+| `test_cracking_api.py` | `apps/momo_web/cracking_api.py` 🆕 |
+| `test_creds.py` | `infrastructure/creds/` (manager + modüller) |
+| `test_creds_api.py` | `apps/momo_web/creds_api.py` 🆕 |
+| `test_crypto.py` | `core/crypto.py` (Fernet at-rest şifreleme) 🆕 |
+| `test_display.py` | `infrastructure/display/` |
+| `test_distance_tracker.py` | `infrastructure/gps/distance.py` |
+| `test_events.py` | `core/events.py` (Pub/Sub event bus) 🆕 |
+| `test_eviltwin.py` | `infrastructure/eviltwin/` |
+| `test_firstboot.py` | `firstboot/` (wizard) |
+| `test_hardware_detector.py` | `infrastructure/hardware/hardware_detector.py` |
+| `test_hardware_detector_async.py` | Hardware detector async yolu 🆕 |
+| `test_john_manager.py` | `infrastructure/cracking/john_manager.py` |
+| `test_karma_mana.py` | `infrastructure/karma/` |
+| `test_management_network.py` | `infrastructure/management/network_manager.py` |
+| `test_menu_system.py` | `infrastructure/display/menu*` |
+| `test_nexus_commands.py` | `infrastructure/nexus/command_listener.py` |
+| `test_plugin_loading_security.py` | Plugin yükleyici sertleştirmesi (world-writable red) 🆕 |
+| `test_plugin_system.py` | `core/plugin.py` |
+| `test_plugins_autoload.py` | Plugin otomatik yükleme |
+| `test_radio_manager.py` | `infrastructure/wifi/radio_manager.py` |
+| `test_sdr.py` | `infrastructure/sdr/` |
+| `test_security_core.py` | `core/security.py` (sanitizasyon, path traversal) 🆕 |
+| `test_token_resolver.py` | Web token çözümleme (`apps/momo_web`) |
+| `test_wardriver_plugin.py` | `apps/momo_plugins/wardriver.py` |
+| `test_web_api.py` | `apps/momo_web/api.py` + routes |
+| `test_webcfg_plugin.py` | `apps/momo_plugins/webcfg.py` |
+| `test_wifi_scanner_parse.py` | `infrastructure/wifi/scanner.py` parse mantığı 🆕 |
+| `test_wpa3.py` | `infrastructure/wpa3/` |
+| `test_wpa3_owe_transition.py` | WPA3 OWE / geçiş modu 🆕 |
+| `test_wpasec_plugin.py` | `apps/momo_plugins/wpa_sec.py` |
 
----
+> 🆕 = Son dönemde eklenen güvenlik/kapsam testleri.
 
-### 2. Integration Tests (Entegrasyon Testleri)
+### 3. Integration Tests (`tests/integration/`)
 
-Modüllerin birlikte çalışmasının test edilmesi.
+Modüllerin birlikte çalışmasının test edilmesi. **3 dosya.**
 
-#### ✅ Mevcut Integration Tests
+| Test Dosyası | Açıklama |
+|--------------|----------|
+| `test_ble_chain.py` | BLE scan → GATT keşif zinciri |
+| `test_capture_to_crack.py` | Handshake capture → cracking akışı |
+| `test_plugin_integration.py` | Plugin lifecycle + event akışı |
 
-| Test | Dosya | Açıklama |
-|------|-------|----------|
-| Plugin Integration | `test_plugin_integration.py` | Plugin lifecycle + events |
+### 4. End-to-End Tests (`tests/e2e/`)
 
-#### 🔲 Gerekli Integration Tests
+Tam senaryolar. **5 dosya.**
 
-| Test | Öncelik | Açıklama |
-|------|---------|----------|
-| WiFi → Capture | Yüksek | AP tespit → handshake capture akışı |
-| Capture → Cracking | Yüksek | Capture sonrası auto-crack |
-| BLE → GATT | Orta | Scan → connect → explore |
-| Evil Twin → Portal | Yüksek | AP start → credential capture |
-| Karma → MANA | Orta | Probe monitor → attack chain |
-| GPS → Wardriver | Orta | Location → AP correlation |
-| Event Bus | Yüksek | Cross-module event flow |
-| Web → Backend | Yüksek | API calls → service layer |
+| Test Dosyası | Açıklama |
+|--------------|----------|
+| `test_full_dryrun.py` | CLI tam boot (dry-run) |
+| `test_metrics_plugins.py` | Prometheus metrics + plugin metrikleri |
+| `test_smoke.py` | Genel smoke testi |
+| `test_web_bind.py` | Web server bind |
+| `test_web_ui.py` | UI sayfa yükleme |
 
----
+### 5. Security Tests (`tests/security/`)
 
-### 3. End-to-End Tests (Uçtan Uca Testler)
+Güvenlik regresyon testleri. **3 dosya.**
 
-Tam kullanıcı senaryolarının test edilmesi.
-
-#### ✅ Mevcut E2E Tests
-
-| Test | Dosya | Açıklama |
-|------|-------|----------|
-| Full Dry Run | `test_full_dryrun.py` | CLI full boot |
-| Web Bind | `test_web_bind.py` | Web server start |
-| Web UI | `test_web_ui.py` | UI page load |
-| Metrics | `test_metrics_plugins.py` | Prometheus metrics |
-
-#### 🔲 Gerekli E2E Tests
-
-| Test | Öncelik | Senaryo |
-|------|---------|---------|
-| Wardriving Session | Yüksek | Start → scan → save → export |
-| Capture Session | Yüksek | Target → capture → convert → crack |
-| Evil Twin Attack | Yüksek | AP start → victim connect → cred capture |
-| BLE Recon | Orta | Scan → identify → explore GATT |
-| Full Plugin Lifecycle | Orta | Load → start → event → stop → unload |
-| Web Auth Flow | Yüksek | Login → session → logout |
-| Config Hot Reload | Düşük | Change config → reload → verify |
-
----
-
-### 4. Performance Tests (Performans Testleri)
-
-Sistem performansının ölçülmesi.
-
-#### 🔲 Gerekli Performance Tests
-
-| Test | Metrik | Hedef |
-|------|--------|-------|
-| WiFi Scan Speed | AP/saniye | 100+ AP/s |
-| BLE Scan Speed | Device/saniye | 50+ device/s |
-| Database Write | Insert/saniye | 500+ insert/s |
-| Event Throughput | Event/saniye | 1000+ event/s |
-| Memory Usage | MB | < 256 MB idle |
-| CPU Usage | % | < 30% idle |
-| Web Response Time | ms | < 100ms |
-| Capture Latency | ms | < 500ms start |
-| Plugin Load Time | ms | < 1000ms all |
+| Test Dosyası | Kapsam |
+|--------------|--------|
+| `test_security.py` | Genel güvenlik (auth, token, sanitizasyon) |
+| `test_xss.py` | Web sayfalarında XSS/escape kontrolü 🆕 |
+| `test_csrf.py` | CSRF / cross-origin POST reddi, SameSite cookie 🆕 |
 
 ---
 
-### 5. Security Tests (Güvenlik Testleri)
+## 🗺️ Modül Bazlı Test Haritası (Gerçek Yollar)
 
-Güvenlik açıklarının test edilmesi.
+> Not: Bu ağaç gerçek dizin yapısıyla eşleşir. `momo/core/config.py` ve
+> `momo/core/supervisor.py` YOKTUR — gerçek yollar `momo/config.py` ve
+> `momo/tools/supervisor.py`'dir.
 
-#### 🔲 Gerekli Security Tests
-
-| Test | Kategori | Açıklama |
-|------|----------|----------|
-| Token Validation | Auth | Invalid/expired token rejection |
-| Rate Limiting | DoS | Brute-force protection |
-| Path Traversal | File | ../../../etc/passwd attempts |
-| SQL Injection | Database | Malicious input handling |
-| XSS | Web | Script injection in UI |
-| CSRF | Web | Cross-site request forgery |
-| Command Injection | Shell | ; && \| escaping |
-| Privilege Escalation | System | Non-root operation limits |
-| Credential Storage | Privacy | Encrypted storage check |
-| Log Sanitization | Privacy | No passwords in logs |
-
----
-
-## 🗺️ Modül Bazlı Test Haritası
-
-### Core Modüller
+### Core Modüller — `momo/`
 
 ```
-momo/core/
-├── config.py          [12 tests] ✅
-├── events.py          [8 tests]  ✅
-├── plugin.py          [20 tests] ✅
-├── security.py        [0 tests]  🔴 TODO
-└── supervisor.py      [5 tests]  ✅
+momo/
+├── config.py            → tests/test_config.py, tests/unit/test_config_resolve.py
+├── cli.py               → tests/test_cli.py
+└── core/
+    ├── capability.py    → tests/unit/test_capability.py
+    ├── crypto.py        → tests/unit/test_crypto.py            🆕 Fernet at-rest
+    ├── events.py        → tests/unit/test_events.py            🆕
+    ├── plugin.py        → tests/unit/test_plugin_system.py,
+    │                       tests/unit/test_plugin_loading_security.py 🆕
+    └── security.py      → tests/unit/test_security_core.py,    🆕
+                            tests/security/test_security.py
 ```
 
-### Infrastructure Modüller
+### Tools — `momo/tools/`
+
+```
+momo/tools/
+├── supervisor.py        → tests/test_supervisor.py
+└── storage_manager.py   → tests/test_storage_manager.py
+```
+
+### Infrastructure Modüller — `momo/infrastructure/`
 
 ```
 momo/infrastructure/
 ├── wifi/
-│   ├── scanner.py         [14 tests] ✅
-│   ├── radio_manager.py   [18 tests] ✅
-│   └── channel_hopper.py  [6 tests]  ✅
+│   ├── scanner.py        → tests/unit/test_wifi_scanner_parse.py 🆕
+│   └── radio_manager.py  → tests/unit/test_radio_manager.py
+│   (channel_hopper.py YOK — kanal atlama scanner/radio_manager içinde)
 ├── gps/
-│   └── client.py          [10 tests] ✅
+│   ├── gpsd_client.py    → (dolaylı: e2e/dry-run)
+│   └── distance.py       → tests/unit/test_distance_tracker.py
 ├── capture/
-│   ├── capture_manager.py [18 tests] ✅
-│   └── repository.py      [13 tests] ✅
+│   └── capture_manager.py → tests/unit/test_capture_manager.py
+├── database/
+│   ├── async_repository.py → tests/unit/test_async_repository.py
+│   └── repository.py       → tests/unit/test_capture_repository.py
 ├── ble/
-│   ├── scanner.py         [12 tests] ✅
-│   ├── gatt_explorer.py   [12 tests] ✅
-│   ├── beacon_spoofer.py  [6 tests]  ✅
-│   └── hid_injector.py    [8 tests]  ✅
+│   ├── scanner.py         → tests/unit/test_ble_scanner.py
+│   ├── gatt_explorer.py   → tests/unit/test_ble_expansion.py
+│   ├── beacon_spoofer.py  → tests/unit/test_ble_expansion.py
+│   └── hid_injector.py    → tests/unit/test_ble_expansion.py
 ├── eviltwin/
-│   ├── ap_manager.py      [8 tests]  ✅
-│   └── captive_portal.py  [7 tests]  ✅
+│   ├── ap_manager.py      → tests/unit/test_eviltwin.py
+│   └── captive_portal.py  → tests/unit/test_eviltwin.py
 ├── cracking/
-│   ├── hashcat_manager.py [REMOVED - Cloud] ❌
-│   ├── john_manager.py    [15 tests] ✅
-│   └── wordlist_manager.py[5 tests]  ✅
-├── evilginx/                [REMOVED - VPS] ❌
-│   (Module moved to VPS infrastructure)
+│   ├── john_manager.py    → tests/unit/test_john_manager.py
+│   └── wordlist_manager.py → tests/unit/test_cracking.py
+│   (hashcat_manager.py YOK — v1.6.0'da Cloud'a taşındı)
 ├── karma/
-│   ├── probe_monitor.py   [10 tests] ✅
-│   ├── karma_attack.py    [6 tests]  ✅
-│   └── mana_attack.py     [8 tests]  ✅
-└── wpa3/
-    ├── wpa3_detector.py   [10 tests] ✅
-    └── wpa3_attack.py     [8 tests]  ✅
+│   ├── probe_monitor.py   → tests/unit/test_karma_mana.py
+│   ├── karma_attack.py    → tests/unit/test_karma_mana.py
+│   └── mana_attack.py     → tests/unit/test_karma_mana.py
+├── wpa3/
+│   ├── wpa3_detector.py   → tests/unit/test_wpa3.py, test_wpa3_owe_transition.py 🆕
+│   └── wpa3_attack.py     → tests/unit/test_wpa3.py
+├── autopwn/               🆕 (ROADMAP'te eklendi)
+│   ├── engine.py          → tests/unit/test_autopwn.py
+│   ├── attack_chain.py    → tests/unit/test_autopwn.py
+│   ├── session.py         → tests/unit/test_autopwn.py
+│   └── target.py          → tests/unit/test_autopwn.py
+├── creds/                 🆕 (Responder/NTLM/HTTP/Kerberos/LDAP)
+│   ├── responder.py       → tests/unit/test_creds.py
+│   ├── ntlm.py            → tests/unit/test_creds.py
+│   ├── http_sniffer.py    → tests/unit/test_creds.py
+│   ├── kerberos.py        → tests/unit/test_creds.py
+│   ├── ldap_enum.py       → tests/unit/test_creds.py
+│   └── manager.py         → tests/unit/test_creds.py
+├── sdr/                   → tests/unit/test_sdr.py
+├── hardware/             → tests/unit/test_hardware_detector.py,
+│                            tests/unit/test_hardware_detector_async.py 🆕
+├── management/           → tests/unit/test_management_network.py
+├── nexus/                → tests/unit/test_nexus_commands.py
+└── display/              → tests/unit/test_display.py, test_menu_system.py
 ```
 
-### Web API Modüller
+### Web API Modüller — `momo/apps/momo_web/`
 
 ```
 momo/apps/momo_web/
-├── __init__.py        [0 tests]  🔴 TODO: Factory test
-├── routes.py          [0 tests]  🔴 TODO: UI routes
-├── capture_api.py     [0 tests]  🔴 TODO: API tests
-├── ble_api.py         [0 tests]  🔴 TODO: API tests
-├── eviltwin_api.py    [0 tests]  🔴 TODO: API tests
-├── cracking_api.py    [2 tests]  ✅ Cloud status + John
-├── evilginx_api.py    [REMOVED]  ❌ Moved to VPS
-├── wpa3_api.py        [0 tests]  🔴 TODO: API tests
-├── karma_api.py       [0 tests]  🔴 TODO: API tests
-└── wardriver_api.py   [0 tests]  🔴 TODO: API tests
+├── api.py            → tests/unit/test_web_api.py
+├── auth.py           → tests/security/test_security.py, tests/unit/test_token_resolver.py
+├── cracking_api.py   → tests/unit/test_cracking_api.py   🆕
+├── creds_api.py      → tests/unit/test_creds_api.py      🆕
+├── pages.py/routes.py → tests/security/test_xss.py, test_csrf.py 🆕
+├── capture_api.py    → (integration: test_capture_to_crack.py)
+├── ble_api.py        → (integration: test_ble_chain.py)
+├── eviltwin_api.py   → (dolaylı: test_eviltwin.py)
+├── wpa3_api.py       → (dolaylı: test_wpa3.py)
+├── karma_api.py      → (dolaylı: test_karma_mana.py)
+├── wardriver_api.py  → tests/unit/test_wardriver_plugin.py
+└── (evilginx_api.py YOK — v1.6.0'da kaldırıldı)
 ```
 
 ---
 
-## 🎯 Test Öncelikleri
+## 🎯 Kapsam Boşlukları (Gelecek Testler)
 
-### P0 - Kritik (Hemen)
-
-| Test | Açıklama | Tahmini Süre |
-|------|----------|--------------|
-| Web API Tests | Tüm endpoint'ler için | 4 saat |
-| Security Tests | Auth, injection | 3 saat |
-| Integration: Capture → Crack | Tam akış | 2 saat |
-
-### P1 - Yüksek (Bu Hafta)
-
-| Test | Açıklama | Tahmini Süre |
-|------|----------|--------------|
-| E2E: Full Session | Wardriving senaryosu | 3 saat |
-| E2E: Evil Twin | Attack chain | 2 saat |
-| Performance: Memory | Baseline ölçümü | 2 saat |
-
-### P2 - Orta (Sonraki Hafta)
-
-| Test | Açıklama | Tahmini Süre |
-|------|----------|--------------|
-| CLI Tests | Argüman ve komutlar | 2 saat |
-| Integration: BLE Chain | Scan → GATT | 2 saat |
-| Performance: Throughput | Event/DB hızı | 2 saat |
-
-### P3 - Düşük (Gelecek)
-
-| Test | Açıklama | Tahmini Süre |
-|------|----------|--------------|
-| Stress Tests | 72 saat çalışma | 72 saat |
-| Fuzz Tests | Random input | 4 saat |
-| UI Tests | Selenium/Playwright | 8 saat |
+| Alan | Öncelik | Not |
+|------|---------|-----|
+| Performance testleri | Orta | Henüz yok (WiFi/BLE scan hızı, DB write, event throughput) |
+| SSE streaming | Orta | `apps/momo_web/sse.py` doğrudan test edilmiyor |
+| SQL injection / rate limit | Yüksek | `tests/security/` içinde genişletilebilir |
+| Web route bazlı 4xx/5xx | Orta | Her endpoint için hata yolları |
 
 ---
 
-## 📋 Test Kontrol Listesi
+## 🚀 Test Komutları
 
-### Her Modül İçin:
+```bash
+# Tüm testler
+python -m pytest -q
 
-- [ ] Happy path test (normal kullanım)
-- [ ] Edge case test (sınır değerler)
-- [ ] Error handling test (hata durumları)
-- [ ] Mock test (bağımlılıklar mock'lanmış)
-- [ ] Integration test (gerçek bağımlılıklar)
+# Kategori bazlı
+python -m pytest tests/unit/ -v
+python -m pytest tests/integration/ -v
+python -m pytest tests/e2e/ -v
+python -m pytest tests/security/ -v
 
-### Her API Endpoint İçin:
+# Belirli modül
+python -m pytest tests/unit/test_ble*.py -v
 
-- [ ] 200 OK response
-- [ ] 400 Bad Request (invalid input)
-- [ ] 401 Unauthorized (no token)
-- [ ] 403 Forbidden (wrong token)
-- [ ] 404 Not Found
-- [ ] 500 Internal Error handling
+# Coverage
+python -m pytest --cov=momo --cov-report=html
 
-### Her Plugin İçin:
+# Paralel
+python -m pytest -n auto
 
-- [ ] on_load çalışıyor
-- [ ] on_start çalışıyor
-- [ ] on_stop çalışıyor
-- [ ] on_unload çalışıyor
-- [ ] Event handling çalışıyor
-- [ ] Metrics dönüyor
-- [ ] Error recovery çalışıyor
+# Sadece son başarısızlar
+python -m pytest --lf
+```
 
 ---
 
@@ -286,62 +270,18 @@ momo/apps/momo_web/
 | Araç | Kullanım |
 |------|----------|
 | pytest | Test runner |
-| pytest-asyncio | Async test support |
-| pytest-cov | Coverage reporting |
+| pytest-asyncio | Async test desteği |
+| pytest-cov | Coverage raporu |
 | pytest-mock | Mocking |
-| hypothesis | Property-based testing |
-| locust | Load testing |
-| bandit | Security scanning |
-| safety | Dependency check |
-
----
-
-## 📈 Coverage Hedefleri
-
-| Modül | Mevcut | Hedef |
-|-------|--------|-------|
-| core/ | 85% | 95% |
-| infrastructure/ | 75% | 90% |
-| apps/ | 40% | 80% |
-| **Toplam** | **70%** | **85%** |
-
----
-
-## 🚀 Test Komutları
-
-```bash
-# Tüm unit testler
-python -m pytest tests/unit/ -v
-
-# Belirli modül
-python -m pytest tests/unit/test_ble*.py -v
-
-# Coverage raporu
-python -m pytest tests/unit/ --cov=momo --cov-report=html
-
-# Integration testler
-python -m pytest tests/integration/ -v
-
-# E2E testler
-python -m pytest tests/e2e/ -v
-
-# Paralel çalıştırma
-python -m pytest tests/unit/ -n auto
-
-# Sadece failed testler
-python -m pytest tests/unit/ --lf
-
-# Verbose + debug
-python -m pytest tests/unit/ -vvs
-```
 
 ---
 
 ## 📝 Notlar
 
-1. **Mock vs Real**: Her modül için hem mock hem real test olmalı
-2. **Isolation**: Her test izole, birbirini etkilememeli
-3. **Deterministic**: Testler her zaman aynı sonucu vermeli
-4. **Fast**: Unit testler < 100ms, E2E testler < 30s
-5. **Documented**: Her test ne test ettiğini açıklamalı
-
+1. **Isolation**: Her test izole, birbirini etkilememeli.
+2. **Deterministic**: Testler her zaman aynı sonucu vermeli.
+3. **Fast**: Unit testler hızlı, E2E testler dry-run ile donanımsız çalışır.
+4. **Güvenlik regresyonları**: `tests/security/` ve `test_*_security*.py` dosyaları
+   auth fail-closed, XSS/CSRF, path traversal ve plugin yükleyici korumalarını kilitler.
+</content>
+</invoke>

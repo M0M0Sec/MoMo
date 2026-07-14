@@ -3,12 +3,10 @@
 Enumerate Active Directory users, groups, and sensitive information.
 """
 
-import asyncio
 import logging
 from dataclasses import dataclass, field
-from typing import Optional, Any
 from datetime import datetime
-from enum import Enum, auto
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -18,9 +16,9 @@ class ADUser:
     """Active Directory user information."""
     sam_account_name: str
     distinguished_name: str
-    display_name: Optional[str] = None
-    email: Optional[str] = None
-    description: Optional[str] = None
+    display_name: str | None = None
+    email: str | None = None
+    description: str | None = None
     member_of: list[str] = field(default_factory=list)
     
     # Security-relevant attributes
@@ -29,8 +27,8 @@ class ADUser:
     pre_auth_not_required: bool = False  # AS-REP Roastable
     password_never_expires: bool = False
     password_not_required: bool = False
-    last_logon: Optional[datetime] = None
-    pwd_last_set: Optional[datetime] = None
+    last_logon: datetime | None = None
+    pwd_last_set: datetime | None = None
     account_disabled: bool = False
     
     @property
@@ -49,7 +47,7 @@ class ADGroup:
     """Active Directory group information."""
     sam_account_name: str
     distinguished_name: str
-    description: Optional[str] = None
+    description: str | None = None
     members: list[str] = field(default_factory=list)
     member_of: list[str] = field(default_factory=list)
     
@@ -61,10 +59,10 @@ class ADGroup:
 class ADComputer:
     """Active Directory computer information."""
     name: str
-    dns_hostname: Optional[str] = None
-    operating_system: Optional[str] = None
-    os_version: Optional[str] = None
-    last_logon: Optional[datetime] = None
+    dns_hostname: str | None = None
+    operating_system: str | None = None
+    os_version: str | None = None
+    last_logon: datetime | None = None
     
     # Delegation settings
     trusted_for_delegation: bool = False
@@ -77,8 +75,8 @@ class LDAPEnumConfig:
     dc_ip: str
     domain: str
     username: str
-    password: Optional[str] = None
-    ntlm_hash: Optional[str] = None
+    password: str | None = None
+    ntlm_hash: str | None = None
     use_ssl: bool = False
     port: int = 389
     
@@ -124,7 +122,7 @@ class LDAPEnumerator:
         """Connect and bind to LDAP server."""
         try:
             # Try to use ldap3 library
-            from ldap3 import Server, Connection, ALL, NTLM
+            from ldap3 import ALL, NTLM, Connection, Server
             
             server = Server(
                 self.config.dc_ip,
@@ -227,7 +225,7 @@ class LDAPEnumerator:
         
         return self._users
     
-    def _parse_user_entry(self, entry: Any) -> Optional[ADUser]:
+    def _parse_user_entry(self, entry: Any) -> ADUser | None:
         """Parse LDAP entry to ADUser."""
         try:
             attrs = entry.entry_attributes_as_dict
@@ -288,7 +286,7 @@ class LDAPEnumerator:
         
         return self._groups
     
-    def _parse_group_entry(self, entry: Any) -> Optional[ADGroup]:
+    def _parse_group_entry(self, entry: Any) -> ADGroup | None:
         """Parse LDAP entry to ADGroup."""
         try:
             attrs = entry.entry_attributes_as_dict
@@ -343,7 +341,7 @@ class LDAPEnumerator:
         
         return self._computers
     
-    def _parse_computer_entry(self, entry: Any) -> Optional[ADComputer]:
+    def _parse_computer_entry(self, entry: Any) -> ADComputer | None:
         """Parse LDAP entry to ADComputer."""
         try:
             attrs = entry.entry_attributes_as_dict

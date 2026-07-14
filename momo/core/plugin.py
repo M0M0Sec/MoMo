@@ -35,6 +35,19 @@ logger = logging.getLogger(__name__)
 T = TypeVar("T", bound="BasePlugin")
 
 
+def _is_world_writable(p: Path) -> bool:
+    """True if the path is writable by 'others' (o+w) — an untrusted-code vector.
+
+    Best-effort: on platforms/filesystems without POSIX mode bits, returns False.
+    """
+    import stat
+
+    try:
+        return bool(p.stat().st_mode & stat.S_IWOTH)
+    except OSError:
+        return False
+
+
 class PluginState(str, Enum):
     """Plugin lifecycle state."""
     UNLOADED = "unloaded"
@@ -287,7 +300,8 @@ class PluginManager:
     """
     
     _instance: PluginManager | None = None
-    
+    _initialized: bool = False
+
     def __new__(cls) -> PluginManager:
         """Singleton pattern."""
         if cls._instance is None:
@@ -305,6 +319,8 @@ class PluginManager:
         self._global_config: MomoConfig | None = None
         self._event_handlers: dict[str, list[Callable]] = {}
         self._capability_manager: Any = None  # CapabilityManager instance
+        # Strong refs to fire-and-forget tasks so they aren't GC'd before completing.
+        self._bg_tasks: set[asyncio.Task] = set()
         self._disabled_plugins: dict[str, str] = {}  # name -> reason
         self._initialized = True
         
@@ -349,12 +365,27 @@ class PluginManager:
             logger.warning("Plugin path not found: %s", path)
             return 0
         
+        # SECURITY: never execute code from a world-writable plugin directory — a local
+        # attacker could drop a .py there and have it run with MoMo's privileges (RCE /
+        # privilege escalation). Refuse the whole directory in that case.
+        if _is_world_writable(path):
+            logger.error(
+                "Refusing to load plugins from world-writable directory %s (chmod o-w)",
+                path,
+            )
+            return 0
+
         count = 0
-        
+
         for py_file in path.glob("*.py"):
             if py_file.name.startswith("_"):
                 continue
-            
+
+            # Also skip any individual plugin file that is world-writable.
+            if _is_world_writable(py_file):
+                logger.error("Skipping world-writable plugin file %s (chmod o-w)", py_file)
+                continue
+
             try:
                 plugin_class = self._load_plugin_class(py_file)
                 if plugin_class:
@@ -429,9 +460,15 @@ class PluginManager:
         
         plugin = self._plugins[name]
         
-        # Stop if running
+        # Stop if running. Keep a strong reference (discarded on completion) so the task
+        # is not garbage-collected mid-flight; tolerate being called with no running loop.
         if plugin.is_running:
-            _ = asyncio.create_task(self.stop_plugin(name))
+            try:
+                task = asyncio.create_task(self.stop_plugin(name))
+                self._bg_tasks.add(task)
+                task.add_done_callback(self._bg_tasks.discard)
+            except RuntimeError:
+                logger.warning("unregister(%s): no running loop; plugin not stopped async", name)
         
         # Call on_unload
         try:

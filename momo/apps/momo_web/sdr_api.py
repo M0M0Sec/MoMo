@@ -22,9 +22,7 @@ def _get_sdr():
         from momo.infrastructure.sdr import MockSDRManager
         _sdr_manager = MockSDRManager()
         # Start in background
-        loop = asyncio.new_event_loop()
-        loop.run_until_complete(_sdr_manager.start())
-        loop.close()
+        asyncio.run(_sdr_manager.start())
     return _sdr_manager
 
 
@@ -69,9 +67,7 @@ def open_device(device_id: int):
     """Open an SDR device."""
     sdr = _get_sdr()
     
-    loop = asyncio.new_event_loop()
-    success = loop.run_until_complete(sdr.open_device(device_id))
-    loop.close()
+    success = asyncio.run(sdr.open_device(device_id))
     
     return jsonify({"success": success})
 
@@ -81,9 +77,7 @@ def close_device():
     """Close the active device."""
     sdr = _get_sdr()
     
-    loop = asyncio.new_event_loop()
-    loop.run_until_complete(sdr.close_device())
-    loop.close()
+    asyncio.run(sdr.close_device())
     
     return jsonify({"success": True})
 
@@ -98,9 +92,7 @@ def set_frequency():
     if not freq_hz:
         return jsonify({"error": "freq_hz required"}), 400
     
-    loop = asyncio.new_event_loop()
-    success = loop.run_until_complete(sdr.set_frequency(int(freq_hz)))
-    loop.close()
+    success = asyncio.run(sdr.set_frequency(int(freq_hz)))
     
     return jsonify({"success": success, "freq_hz": freq_hz})
 
@@ -112,9 +104,7 @@ def capture_samples():
     
     num_samples = request.args.get("count", 1024, type=int)
     
-    loop = asyncio.new_event_loop()
-    samples = loop.run_until_complete(sdr.capture_samples(num_samples))
-    loop.close()
+    samples = asyncio.run(sdr.capture_samples(num_samples))
     
     # Return as magnitude (for visualization)
     magnitudes = [abs(s) for s in samples[:256]]  # Limit response size
@@ -138,14 +128,12 @@ def spectrum_scan():
     step_hz = data.get("step_hz", 100_000)
     threshold_dbm = data.get("threshold_dbm", -60.0)
     
-    loop = asyncio.new_event_loop()
-    result = loop.run_until_complete(analyzer.scan(
+    result = asyncio.run(analyzer.scan(
         start_hz=start_hz,
         end_hz=end_hz,
         step_hz=step_hz,
         threshold_dbm=threshold_dbm,
     ))
-    loop.close()
     
     return jsonify(result.to_dict())
 
@@ -168,15 +156,10 @@ def decode_signal():
     data = request.get_json() or {}
     freq_hz = data.get("freq_hz", 433_920_000)
     
-    loop = asyncio.new_event_loop()
-    
-    # Capture samples
-    samples = loop.run_until_complete(sdr.capture_samples(2048))
-    
-    # Decode
-    signal = loop.run_until_complete(decoder.decode(samples, freq_hz))
-    loop.close()
-    
+    # Capture samples, then decode
+    samples = asyncio.run(sdr.capture_samples(2048))
+    signal = asyncio.run(decoder.decode(samples, freq_hz))
+
     if signal:
         return jsonify({"success": True, "signal": signal.to_dict()})
     else:

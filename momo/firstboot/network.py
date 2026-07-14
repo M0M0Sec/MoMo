@@ -12,11 +12,16 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 import shutil
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
+
+
+def _generate_setup_password() -> str:
+    """Unique per-device setup-AP passphrase (shown to the user on the OLED/QR)."""
+    return secrets.token_urlsafe(9)  # ~12 chars, >= WPA2's 8-char minimum
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +32,9 @@ class APConfig:
     
     interface: str = "wlan0"
     ssid: str = "MoMo-Setup"
-    password: str = "momosetup"
+    # SECURITY: no shared hardcoded password. Each device gets a unique passphrase that
+    # the wizard shows on the OLED (text + QR). See momo/firstboot/oled.py.
+    password: str = field(default_factory=_generate_setup_password)
     channel: int = 6
     ip_address: str = "192.168.4.1"
     netmask: str = "255.255.255.0"
@@ -64,7 +71,7 @@ class NetworkManager:
     HOSTAPD_CONF = Path("/tmp/momo-hostapd.conf")
     DNSMASQ_CONF = Path("/tmp/momo-dnsmasq.conf")
     
-    def __init__(self, config: Optional[APConfig] = None):
+    def __init__(self, config: APConfig | None = None):
         """
         Initialize network manager.
         
@@ -73,8 +80,8 @@ class NetworkManager:
         """
         self.config = config or APConfig()
         self.state = NetworkState()
-        self._hostapd_process: Optional[subprocess.Popen] = None
-        self._dnsmasq_process: Optional[subprocess.Popen] = None
+        self._hostapd_process: subprocess.Popen | None = None
+        self._dnsmasq_process: subprocess.Popen | None = None
         
     async def start_wizard_network(self) -> bool:
         """
@@ -174,8 +181,7 @@ class NetworkManager:
         """Configure the wireless interface for AP mode."""
         iface = self.config.interface
         ip = self.config.ip_address
-        netmask = self.config.netmask
-        
+
         try:
             logger.info(f"Taking control of interface {iface} for AP mode...")
             
@@ -237,7 +243,7 @@ class NetworkManager:
                 logger.info(f"Interface {iface} configured with IP {ip}")
                 return True
             else:
-                logger.warning(f"Interface might not be properly configured, continuing anyway...")
+                logger.warning("Interface might not be properly configured, continuing anyway...")
                 return True
             
         except Exception as e:
@@ -476,9 +482,9 @@ log-dhcp
             
             # Parse iw output
             current_network = {}
-            for line in result.stdout.decode().split("\n"):
-                line = line.strip()
-                
+            for raw_line in result.stdout.decode().split("\n"):
+                line = raw_line.strip()
+
                 if line.startswith("BSS "):
                     if current_network:
                         networks.append(current_network)
@@ -658,7 +664,7 @@ network={{
         self,
         cmd: list[str],
         check: bool = True
-    ) -> Optional[subprocess.CompletedProcess]:
+    ) -> subprocess.CompletedProcess | None:
         """Run a command asynchronously."""
         try:
             result = subprocess.run(
@@ -667,11 +673,11 @@ network={{
                 check=check,
             )
             return result
-        except subprocess.CalledProcessError as e:
+        except subprocess.CalledProcessError:
             if check:
                 raise
             return None
-        except Exception as e:
+        except Exception:
             if check:
                 raise
             return None

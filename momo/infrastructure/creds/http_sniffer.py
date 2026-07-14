@@ -5,11 +5,10 @@ Captures Basic, Digest, and form-based credentials from HTTP traffic.
 
 import asyncio
 import base64
-import hashlib
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Optional, Callable
 from datetime import datetime
 from enum import Enum, auto
 
@@ -36,11 +35,11 @@ class CapturedCredential:
     dest_port: int
     host: str
     path: str
-    username: Optional[str] = None
-    password: Optional[str] = None
-    token: Optional[str] = None
-    cookie: Optional[str] = None
-    raw_data: Optional[str] = None
+    username: str | None = None
+    password: str | None = None
+    token: str | None = None
+    cookie: str | None = None
+    raw_data: str | None = None
     
     def __str__(self) -> str:
         if self.auth_type == AuthType.BASIC:
@@ -204,7 +203,7 @@ class HTTPParser:
         dest_port: int,
         host: str,
         path: str
-    ) -> Optional[CapturedCredential]:
+    ) -> CapturedCredential | None:
         """Parse Basic authentication."""
         try:
             encoded = auth_header.split(' ', 1)[1]
@@ -238,7 +237,7 @@ class HTTPParser:
         dest_port: int,
         host: str,
         path: str
-    ) -> Optional[CapturedCredential]:
+    ) -> CapturedCredential | None:
         """Parse Digest authentication."""
         try:
             # Extract username from Digest header
@@ -270,7 +269,7 @@ class HTTPParser:
         dest_port: int,
         host: str,
         path: str
-    ) -> Optional[CapturedCredential]:
+    ) -> CapturedCredential | None:
         """Parse Bearer token."""
         try:
             token = auth_header.split(' ', 1)[1]
@@ -305,7 +304,7 @@ class HTTPParser:
         
         try:
             # Parse URL-encoded form data
-            from urllib.parse import parse_qs, unquote_plus
+            from urllib.parse import unquote_plus
             
             params = {}
             for pair in body.split('&'):
@@ -357,12 +356,12 @@ class HTTPParser:
 class HTTPAuthSniffer:
     """Sniff HTTP traffic for authentication credentials."""
     
-    def __init__(self, config: Optional[HTTPSnifferConfig] = None):
+    def __init__(self, config: HTTPSnifferConfig | None = None):
         self.config = config or HTTPSnifferConfig()
         self._parser = HTTPParser(self.config)
         self._credentials: list[CapturedCredential] = []
         self._running = False
-        self._on_credential_callback: Optional[Callable[[CapturedCredential], None]] = None
+        self._on_credential_callback: Callable[[CapturedCredential], None] | None = None
     
     def on_credential(self, callback: Callable[[CapturedCredential], None]) -> None:
         """Set callback for captured credentials."""
@@ -380,7 +379,7 @@ class HTTPAuthSniffer:
         """Main capture loop using raw sockets."""
         try:
             # Try to use scapy for packet capture
-            from scapy.all import sniff, TCP, IP, Raw
+            from scapy.all import IP, TCP, Raw, sniff
             
             def packet_callback(packet):
                 if not self._running:

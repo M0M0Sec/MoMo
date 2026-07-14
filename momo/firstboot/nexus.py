@@ -14,7 +14,6 @@ import logging
 import platform
 import socket
 from dataclasses import dataclass
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -208,7 +207,7 @@ class NexusDiscovery:
                             "error": f"HTTP {resp.status}",
                         }
                         
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return {
                 "success": False,
                 "error": "Connection timeout",
@@ -291,7 +290,7 @@ class NexusDiscovery:
                             error=f"Registration failed: {text}",
                         )
                         
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return RegistrationResult(
                 success=False,
                 error="Connection timeout",
@@ -329,6 +328,7 @@ class NexusDiscovery:
                 ["iw", "dev"],
                 capture_output=True,
                 timeout=5,
+                check=False,
             )
             if result.returncode == 0:
                 capabilities["features"].append("wifi")
@@ -342,6 +342,7 @@ class NexusDiscovery:
                 ["hciconfig"],
                 capture_output=True,
                 timeout=5,
+                check=False,
             )
             if result.returncode == 0 and b"hci0" in result.stdout:
                 capabilities["features"].append("bluetooth")

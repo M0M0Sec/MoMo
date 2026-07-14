@@ -4,6 +4,7 @@ import http.client
 import os
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -33,7 +34,7 @@ def test_metrics_lite_dryrun():
         env = os.environ.copy()
         env["MOMO_UI_TOKEN"] = ""
         proc = subprocess.Popen([
-            "python", "-m", "momo.cli", "run", "-c", str(cfg_path), "--dry-run",
+            sys.executable, "-m", "momo.cli", "run", "-c", str(cfg_path), "--dry-run",
             "--health-port", str(health_port), "--prom-port", str(prom_port),
         ], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
         try:

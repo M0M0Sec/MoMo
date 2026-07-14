@@ -8,25 +8,22 @@ Provides a complete interactive menu experience.
 import asyncio
 import logging
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Any
 
 from momo.infrastructure.display.default_menu import MoMoMenuActions, create_default_menu
 from momo.infrastructure.display.input_handler import (
     ButtonConfig,
     InputManager,
-    MockInputHandler,
 )
 from momo.infrastructure.display.menu import (
     ButtonEvent,
-    Menu,
     MenuNavigator,
     MenuState,
     MenuStyle,
 )
 from momo.infrastructure.display.menu_screen import ConfirmDialog, MenuScreen, ProgressScreen
 from momo.infrastructure.display.oled_display import DisplayMode, OLEDDisplay
-from momo.infrastructure.display.screens import Screen, ScreenManager
+from momo.infrastructure.display.screens import ScreenManager
 
 logger = logging.getLogger(__name__)
 
@@ -146,7 +143,7 @@ class MenuController:
             
             # If not in menu mode, check for menu entry
             if not self._in_menu_mode:
-                if event == ButtonEvent.SELECT or event == ButtonEvent.LONG_PRESS:
+                if event in (ButtonEvent.SELECT, ButtonEvent.LONG_PRESS):
                     await self._enter_menu_mode()
                 return
             
@@ -158,7 +155,7 @@ class MenuController:
         if not self._dialog:
             return
         
-        if event == ButtonEvent.UP or event == ButtonEvent.DOWN:
+        if event in (ButtonEvent.UP, ButtonEvent.DOWN):
             self._dialog.toggle_selection()
             await self._render_dialog()
         

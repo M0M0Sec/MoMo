@@ -21,13 +21,38 @@ cracking_bp = Blueprint("cracking", __name__, url_prefix="/api/cracking")
 _john_manager = None
 
 
+def set_john_manager(manager) -> None:
+    """Inject the John manager (real or mock). Call this at app startup."""
+    global _john_manager
+    _john_manager = manager
+
+
 def _get_john():
-    """Get John the Ripper manager (lazy init)."""
+    """Return the John manager, auto-selecting a real one when John is installed.
+
+    The API used to hard-wire MockJohnManager, so every endpoint returned fake data
+    even on a device with John present. Now: an injected manager wins; otherwise we use
+    the real JohnManager when the `john` binary is on PATH, and fall back to the mock
+    (for dev/CI) only when it is not. `_is_mock()` exposes which one is active.
+    """
     global _john_manager
     if _john_manager is None:
-        from momo.infrastructure.cracking import MockJohnManager
-        _john_manager = MockJohnManager()
+        import shutil
+
+        from momo.infrastructure.cracking import JohnManager, MockJohnManager
+
+        if shutil.which("john"):
+            _john_manager = JohnManager()
+        else:
+            logger.warning("`john` not found on PATH — cracking API using MockJohnManager")
+            _john_manager = MockJohnManager()
     return _john_manager
+
+
+def _is_mock() -> bool:
+    from momo.infrastructure.cracking import MockJohnManager
+
+    return isinstance(_get_john(), MockJohnManager)
 
 
 @cracking_bp.route("/status", methods=["GET"])
@@ -47,6 +72,7 @@ def get_status():
         "running": john._running,
         "note": "GPU cracking (Hashcat) moved to Cloud VPS - use Nexus API for heavy jobs",
         "local_cracker": "john",
+        "backend": "mock" if _is_mock() else "john",  # honest about fake vs real data
         "john": john.stats.to_dict(),
         "metrics": john.get_metrics(),
     })

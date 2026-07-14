@@ -133,12 +133,17 @@ class EventBus:
     """
     Async event bus with pub/sub pattern.
 
-    Thread-safe and supports:
+    Concurrency model: this bus runs on a SINGLE asyncio event loop. `subscribe`,
+    `unsubscribe`, `emit` and dispatch are safe with respect to each other on that loop.
+    It is NOT a general multi-threaded structure — from another OS thread use
+    `emit_sync`, which marshals the event onto the loop via `call_soon_threadsafe`.
+
+    Supports:
     - Multiple handlers per event
     - Priority ordering
     - One-time handlers
     - Event history
-    - Error isolation
+    - Error isolation (a failing handler does not stop the others)
     """
 
     def __init__(self, max_history: int = 1000) -> None:
@@ -300,7 +305,9 @@ class EventBus:
         if len(self._history) > self._max_history:
             self._history = self._history[-self._max_history:]
 
-        handlers = self._handlers.get(event.type, [])
+        # Iterate a snapshot: a handler may (un)subscribe during dispatch (across an
+        # await), which would otherwise mutate the list we're iterating.
+        handlers = list(self._handlers.get(event.type, []))
         if not handlers:
             logger.debug("No handlers for %s", event.type.name)
             return
@@ -325,9 +332,11 @@ class EventBus:
                 )
                 self._stats["handler_errors"] += 1
 
-        # Remove one-time handlers
+        # Remove one-time handlers (guard: it may already be gone via unsubscribe)
+        current = self._handlers.get(event.type, [])
         for info in to_remove:
-            self._handlers[event.type].remove(info)
+            if info in current:
+                current.remove(info)
 
     def get_history(
         self,

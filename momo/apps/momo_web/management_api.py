@@ -73,24 +73,20 @@ def get_clients():
         }
     """
     manager = _get_manager()
-    
-    loop = asyncio.new_event_loop()
-    try:
-        clients = loop.run_until_complete(manager.refresh_clients())
-        return jsonify({
-            "clients": [
-                {
-                    "mac_address": c.mac_address,
-                    "ip_address": c.ip_address,
-                    "hostname": c.hostname,
-                    "connected_at": c.connected_at.isoformat(),
-                }
-                for c in clients
-            ],
-            "count": len(clients),
-        })
-    finally:
-        loop.close()
+
+    clients = asyncio.run(manager.refresh_clients())
+    return jsonify({
+        "clients": [
+            {
+                "mac_address": c.mac_address,
+                "ip_address": c.ip_address,
+                "hostname": c.hostname,
+                "connected_at": c.connected_at.isoformat(),
+            }
+            for c in clients
+        ],
+        "count": len(clients),
+    })
 
 
 @management_bp.route("/whitelist", methods=["GET"])
@@ -163,12 +159,13 @@ def start_network():
         {"success": true, "status": {...}}
     """
     manager = _get_manager()
-    
-    loop = asyncio.new_event_loop()
+
     try:
-        success = loop.run_until_complete(manager.start())
+        from momo.core.audit import audit
+        audit("management_network.start", remote_addr=request.remote_addr)
+        success = asyncio.run(manager.start())
         status = manager.get_status()
-        
+
         return jsonify({
             "success": success,
             "status": status.to_dict(),
@@ -178,8 +175,6 @@ def start_network():
             "success": False,
             "error": str(e),
         }), 500
-    finally:
-        loop.close()
 
 
 @management_bp.route("/stop", methods=["POST"])
@@ -191,18 +186,15 @@ def stop_network():
         {"success": true}
     """
     manager = _get_manager()
-    
-    loop = asyncio.new_event_loop()
+
     try:
-        loop.run_until_complete(manager.stop())
+        asyncio.run(manager.stop())
         return jsonify({"success": True})
     except Exception as e:
         return jsonify({
             "success": False,
             "error": str(e),
         }), 500
-    finally:
-        loop.close()
 
 
 @management_bp.route("/web-bind", methods=["GET"])

@@ -150,14 +150,21 @@ class JohnManager:
         john_path: str = "john",
         pot_file: Path | None = None,
         session_dir: Path | None = None,
+        max_runtime_seconds: int = 300,
     ):
         self.john_path = john_path
         self.pot_file = pot_file or Path.home() / ".john" / "john.pot"
         self.session_dir = session_dir or Path("/tmp/momo_john")
-        
+        # Hard cap on a single crack run (0 = unlimited). Passed to john as
+        # --max-run-time and enforced again by a watchdog in case john ignores it.
+        self.max_runtime_seconds = max_runtime_seconds
+
         self._running = False
         self._jobs: dict[str, JohnJob] = {}
         self._processes: dict[str, asyncio.subprocess.Process] = {}
+        # Strong refs to the per-job runner tasks (discarded on completion) so they
+        # aren't garbage-collected while crack_file's caller moves on.
+        self._tasks: set[asyncio.Task] = set()
         self.stats = JohnStats()
     
     async def start(self) -> None:
@@ -252,6 +259,10 @@ class JohnManager:
         # Build command
         cmd = [self.john_path]
         
+        # Runtime cap (john honours --max-run-time in seconds; 0 = unlimited)
+        if self.max_runtime_seconds > 0:
+            cmd.append(f"--max-run-time={self.max_runtime_seconds}")
+
         # Session for this job
         session = self.session_dir / f"session_{job_id}"
         cmd.extend(["--session=" + str(session)])
@@ -281,7 +292,9 @@ class JohnManager:
         job.started_at = datetime.now(UTC)
         
         # Run john
-        _task = asyncio.create_task(self._run_john(job, cmd))
+        task = asyncio.create_task(self._run_john(job, cmd))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
         
         return job
     
@@ -294,7 +307,23 @@ class JohnManager:
                 stderr=asyncio.subprocess.PIPE,
             )
             self._processes[job.id] = proc
-            
+
+            # Watchdog: enforce the runtime cap even if john ignores --max-run-time.
+            watchdog: asyncio.Task | None = None
+            if self.max_runtime_seconds > 0:
+                async def _kill_after_timeout(p: asyncio.subprocess.Process) -> None:
+                    try:
+                        await asyncio.sleep(self.max_runtime_seconds + 15)  # grace period
+                        if p.returncode is None:
+                            logger.warning(
+                                "John job %s exceeded %ds cap — terminating",
+                                job.id, self.max_runtime_seconds,
+                            )
+                            p.terminate()
+                    except asyncio.CancelledError:
+                        pass
+                watchdog = asyncio.create_task(_kill_after_timeout(proc))
+
             # Monitor output
             while True:
                 line = await proc.stdout.readline() if proc.stdout else b""
@@ -318,9 +347,12 @@ class JohnManager:
                     job.speed_gps = float(speed_match.group(1))
             
             await proc.wait()
-            
+
+            if watchdog is not None:
+                watchdog.cancel()
+
             job.finished_at = datetime.now(UTC)
-            
+
             if job.cracked_passwords:
                 job.status = JohnStatus.CRACKED
                 self.stats.jobs_cracked += 1
@@ -329,7 +361,7 @@ class JohnManager:
                 self.stats.jobs_exhausted += 1
             else:
                 job.status = JohnStatus.ERROR
-                
+
         except asyncio.CancelledError:
             job.status = JohnStatus.STOPPED
         except Exception as e:

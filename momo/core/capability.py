@@ -145,7 +145,7 @@ class CapabilityManager:
         for req in HardwareRequirement:
             if req != HardwareRequirement.NONE:
                 self._capabilities[req] = CapabilityStatus(
-                    name=req.name,
+                    name=req.name or "",
                     available=False,
                     reason="Not scanned yet",
                 )
@@ -305,7 +305,7 @@ class CapabilityManager:
     ) -> None:
         """Update a single capability status."""
         self._capabilities[req] = CapabilityStatus(
-            name=req.name,
+            name=req.name or "",
             available=available,
             reason=reason,
             hardware_count=count,
@@ -331,9 +331,10 @@ class CapabilityManager:
         if requirement == HardwareRequirement.NONE:
             return True
         
-        # Check each flag in the compound requirement
+        # Check each flag in the compound requirement (bitwise membership; mypy's Flag
+        # __contains__ support is incomplete, and this is equivalent).
         for req in HardwareRequirement:
-            if req in requirement and req != HardwareRequirement.NONE:
+            if (req & requirement) == req and req != HardwareRequirement.NONE:
                 cap = self._capabilities.get(req)
                 if not cap or not cap.available:
                     return False
@@ -351,7 +352,7 @@ class CapabilityManager:
             if req in requirement and req != HardwareRequirement.NONE:
                 cap = self._capabilities.get(req)
                 if not cap or not cap.available:
-                    missing.append(req.name)
+                    missing.append(req.name or "")
         return missing
     
     # ==========================================================================
@@ -569,7 +570,7 @@ class MockCapabilityManager(CapabilityManager):
     def set_available(self, requirement: HardwareRequirement, available: bool = True) -> None:
         """Manually set a capability as available."""
         self._capabilities[requirement] = CapabilityStatus(
-            name=requirement.name,
+            name=requirement.name or "",
             available=available,
             reason="Mock",
             hardware_count=1 if available else 0,

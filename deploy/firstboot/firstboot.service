@@ -1,3 +1,19 @@
+# ==============================================================================
+# MoMo First Boot FINALIZATION (distinct from the setup wizard)
+# ------------------------------------------------------------------------------
+# This is NOT the setup wizard. The wizard is momo-firstboot.service
+# (canonical: deploy/firstboot/momo-firstboot.service), which runs
+# `python -m momo.firstboot.entry`.
+#
+# This unit runs deploy/firstboot/firstboot.sh once to finalize hardware bits
+# (DKMS driver rebuild, regulatory domain, interface fallback, diag dump) and
+# is gated by /opt/momo/.firstboot_done.
+#
+# NOTE: No installer currently enables this unit. Enable it explicitly if the
+# finalization step is desired:
+#   sudo cp deploy/firstboot/firstboot.service /etc/systemd/system/momo-firstboot-finalize.service
+#   sudo systemctl enable momo-firstboot-finalize.service
+# ==============================================================================
 [Unit]
 Description=MoMo First Boot Finalization
 After=network-online.target

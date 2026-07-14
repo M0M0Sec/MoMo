@@ -40,19 +40,40 @@ class BeaconSpoofer:
         self._config: BeaconConfig | None = None
         self._start_time: datetime | None = None
     
+    def _build_ibeacon(self, uuid: str, major: int, minor: int, tx_power: int) -> bytes:
+        """Build an iBeacon advertisement. Raises ValueError on a bad UUID."""
+        try:
+            uuid_bytes = bytes.fromhex(uuid.replace("-", ""))
+        except ValueError as e:
+            raise ValueError(f"invalid iBeacon UUID (not hex): {uuid}") from e
+        if len(uuid_bytes) != 16:
+            raise ValueError(f"iBeacon UUID must be 16 bytes, got {len(uuid_bytes)}")
+        # flags(3) + manufacturer-specific AD: len=0x1a(26)=type(1)+company(2)+
+        # ibeacon-prefix(2)+uuid(16)+major(2)+minor(2)+txpower(1).
+        return (b"\x02\x01\x06\x1a\xff\x4c\x00\x02\x15" + uuid_bytes +
+                struct.pack(">HHb", major, minor, tx_power))
+
     async def start_ibeacon(self, uuid: str, major: int = 1, minor: int = 1) -> bool:
         config = BeaconConfig(BeaconType.IBEACON, uuid=uuid, major=major, minor=minor)
-        uuid_bytes = bytes.fromhex(uuid.replace("-", ""))
-        adv = (b"\x02\x01\x06\x1a\xff\x4c\x00\x02\x15" + uuid_bytes +
-               struct.pack(">HHb", major, minor, config.tx_power))
+        adv = self._build_ibeacon(uuid, major, minor, config.tx_power)
         return await self._advertise(adv, config)
     
+    def _build_eddystone_url(self, url: str) -> bytes:
+        """Build an Eddystone-URL advertisement (<= 31 bytes)."""
+        enc = self._encode_url(url)
+        # Service-data AD length = type(0x16)=1 + uuid(aa fe)=2 + frame(0x10)=1 +
+        # txpower=1 + encoded-url  →  5 + len(enc). (Was incorrectly 6 + len(enc).)
+        sd_len = len(enc) + 5
+        adv = (b"\x02\x01\x06\x03\x03\xaa\xfe" +
+               bytes([sd_len, 0x16]) + b"\xaa\xfe\x10" +
+               struct.pack("b", -20) + enc)
+        if len(adv) > 31:
+            raise ValueError(f"Eddystone advertisement exceeds 31 bytes ({len(adv)})")
+        return adv
+
     async def start_eddystone_url(self, url: str) -> bool:
         config = BeaconConfig(BeaconType.EDDYSTONE_URL, url=url)
-        enc = self._encode_url(url)
-        adv = (b"\x02\x01\x06\x03\x03\xaa\xfe" + 
-               bytes([len(enc)+6, 0x16]) + b"\xaa\xfe\x10" + 
-               struct.pack("b", -20) + enc)
+        adv = self._build_eddystone_url(url)
         return await self._advertise(adv, config)
     
     def _encode_url(self, url: str) -> bytes:

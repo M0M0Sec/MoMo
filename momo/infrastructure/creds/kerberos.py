@@ -4,14 +4,12 @@ Extract service tickets for offline cracking.
 """
 
 import asyncio
-import struct
-import socket
 import logging
-import hashlib
+import struct
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Optional, Callable
 from datetime import datetime
-from enum import Enum, auto
+from enum import Enum
 
 logger = logging.getLogger(__name__)
 
@@ -75,8 +73,8 @@ class KerberoastConfig:
     dc_ip: str
     domain: str
     username: str
-    password: Optional[str] = None
-    ntlm_hash: Optional[str] = None
+    password: str | None = None
+    ntlm_hash: str | None = None
     target_spns: list[str] = field(default_factory=list)  # Empty = all
     target_users: list[str] = field(default_factory=list)  # For AS-REP roasting
     request_rc4: bool = True  # Request RC4 (easier to crack)
@@ -91,7 +89,7 @@ class KerberosClient:
         self.dc_ip = dc_ip
         self.domain = domain.upper()
     
-    async def get_tgt(self, username: str, password: str) -> Optional[bytes]:
+    async def get_tgt(self, username: str, password: str) -> bytes | None:
         """Get Ticket Granting Ticket."""
         try:
             # Build AS-REQ
@@ -113,7 +111,7 @@ class KerberosClient:
         tgt: bytes,
         spn: str,
         request_rc4: bool = True
-    ) -> Optional[bytes]:
+    ) -> bytes | None:
         """Request service ticket (TGS-REQ)."""
         try:
             # Build TGS-REQ
@@ -129,7 +127,7 @@ class KerberosClient:
         
         return None
     
-    async def _send_kdc_request(self, data: bytes) -> Optional[bytes]:
+    async def _send_kdc_request(self, data: bytes) -> bytes | None:
         """Send request to KDC."""
         try:
             reader, writer = await asyncio.wait_for(
@@ -160,20 +158,27 @@ class KerberosClient:
             return None
     
     def _build_as_req(self, username: str, password: str) -> bytes:
-        """Build AS-REQ packet (simplified)."""
-        # This is a simplified implementation
-        # Real implementation needs full ASN.1 encoding
-        
-        # For now, return placeholder
-        # In production, use impacket or pyasn1
+        """Build AS-REQ packet.
+
+        NOT IMPLEMENTED: real Kerberos requires full ASN.1 encoding (use impacket /
+        pyasn1). This returns an empty packet, so live Kerberoasting does not work — the
+        module only handles tickets fed to it. See docs/FEATURE_STATUS.md.
+        """
+        logger.warning(
+            "Kerberos AS-REQ builder is not implemented (empty packet) — "
+            "live Kerberoasting is unavailable"
+        )
         return b''
-    
+
     def _build_tgs_req(self, tgt: bytes, spn: str, request_rc4: bool) -> bytes:
-        """Build TGS-REQ packet (simplified)."""
-        # Simplified implementation
+        """Build TGS-REQ packet.
+
+        NOT IMPLEMENTED — see _build_as_req. Returns an empty packet.
+        """
+        logger.warning("Kerberos TGS-REQ builder is not implemented (empty packet)")
         return b''
     
-    def _parse_as_rep(self, data: bytes) -> Optional[bytes]:
+    def _parse_as_rep(self, data: bytes) -> bytes | None:
         """Parse AS-REP and extract TGT."""
         # Simplified implementation
         return data
@@ -187,7 +192,7 @@ class KerberoastAttack:
         self._client = KerberosClient(config.dc_ip, config.domain)
         self._tickets: list[ServiceTicket] = []
         self._running = False
-        self._on_ticket_callback: Optional[Callable[[ServiceTicket], None]] = None
+        self._on_ticket_callback: Callable[[ServiceTicket], None] | None = None
     
     def on_ticket(self, callback: Callable[[ServiceTicket], None]) -> None:
         """Set callback for captured tickets."""
@@ -248,7 +253,7 @@ class KerberoastAttack:
         self._running = False
         return self._tickets
     
-    async def _get_tgt_with_hash(self) -> Optional[bytes]:
+    async def _get_tgt_with_hash(self) -> bytes | None:
         """Get TGT using NTLM hash."""
         # Overpass-the-hash implementation
         # Requires impacket for real implementation
@@ -266,7 +271,7 @@ class KerberoastAttack:
             "CIFS/file01.domain.local",
         ]
     
-    async def _request_ticket(self, tgt: bytes, spn: str) -> Optional[ServiceTicket]:
+    async def _request_ticket(self, tgt: bytes, spn: str) -> ServiceTicket | None:
         """Request service ticket for SPN."""
         try:
             response = await self._client.get_service_ticket(
@@ -293,7 +298,7 @@ class KerberoastAttack:
         
         return None
     
-    def _extract_ticket_hash(self, ticket_data: bytes) -> Optional[str]:
+    def _extract_ticket_hash(self, ticket_data: bytes) -> str | None:
         """Extract crackable hash from service ticket."""
         # Parse TGS-REP and extract encrypted part
         # Requires ASN.1 parsing
@@ -356,7 +361,7 @@ class ASREPRoast:
         self._running = False
         return self._hashes
     
-    async def _try_asrep(self, username: str) -> Optional[str]:
+    async def _try_asrep(self, username: str) -> str | None:
         """Try to get AS-REP for user without pre-auth."""
         try:
             # Build AS-REQ without pre-auth

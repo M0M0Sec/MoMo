@@ -1101,11 +1101,11 @@ _MAP_PAGE = """
                         const popup = `
                             <div class="popup-content">
                                 <div class="popup-ssid">${escapeHtml(props.ssid)}</div>
-                                <div class="popup-bssid">${props.bssid}</div>
+                                <div class="popup-bssid">${escapeHtml(props.bssid)}</div>
                                 <hr style="margin: 6px 0; border-color: #e5e7eb;">
-                                <div><strong>Channel:</strong> ${props.channel}</div>
-                                <div><strong>Signal:</strong> ${props.rssi} dBm</div>
-                                <div><strong>Encryption:</strong> ${props.encryption.toUpperCase()}</div>
+                                <div><strong>Channel:</strong> ${escapeHtml(props.channel)}</div>
+                                <div><strong>Signal:</strong> ${escapeHtml(props.rssi)} dBm</div>
+                                <div><strong>Encryption:</strong> ${escapeHtml((props.encryption || '').toUpperCase())}</div>
                                 ${props.handshake ? '<div style="color:#3b82f6">✓ Handshake captured</div>' : ''}
                                 ${props.cracked ? '<div style="color:#8b5cf6">✓ Password cracked</div>' : ''}
                             </div>
@@ -1299,6 +1299,12 @@ def captures_page():
             }
         }
         
+        function escapeHtml(s) {
+            const d = document.createElement('div');
+            d.textContent = (s === null || s === undefined) ? '' : String(s);
+            return d.innerHTML;
+        }
+
         // Load crackable
         async function loadCrackable() {
             try {
@@ -1318,15 +1324,15 @@ def captures_page():
                 
                 let html = '<table><thead><tr><th>BSSID</th><th>SSID</th><th>Type</th><th>Action</th></tr></thead><tbody>';
                 data.items.forEach(item => {
-                    const type = item.pmkid_found ? 'PMKID' : `EAPOL (${item.eapol_count})`;
+                    const type = item.pmkid_found ? 'PMKID' : `EAPOL (${escapeHtml(item.eapol_count)})`;
                     html += `
                         <tr>
-                            <td><code style="color: var(--accent-cyan);">${item.bssid}</code></td>
-                            <td>${item.ssid || '<hidden>'}</td>
+                            <td><code style="color: var(--accent-cyan);">${escapeHtml(item.bssid)}</code></td>
+                            <td>${item.ssid ? escapeHtml(item.ssid) : '&lt;hidden&gt;'}</td>
                             <td><span class="badge badge-success">${type}</span></td>
                             <td>
-                                ${item.hashcat_path ? 
-                                    `<a href="/api/captures/${item.id}/download?format=hashcat" class="btn btn-secondary" style="padding: 4px 10px; font-size: 12px;">⬇️ .22000</a>` : 
+                                ${item.hashcat_path ?
+                                    `<a href="/api/captures/${encodeURIComponent(item.id)}/download?format=hashcat" class="btn btn-secondary" style="padding: 4px 10px; font-size: 12px;">⬇️ .22000</a>` :
                                     '-'
                                 }
                             </td>
@@ -1474,6 +1480,12 @@ def bluetooth_page():
             }
         }
         
+        function escapeHtml(s) {
+            const d = document.createElement('div');
+            d.textContent = (s === null || s === undefined) ? '' : String(s);
+            return d.innerHTML;
+        }
+
         async function loadDevices() {
             try {
                 const resp = await fetch('/api/ble/devices?limit=50');
@@ -1488,10 +1500,10 @@ def bluetooth_page():
                 
                 tbody.innerHTML = data.devices.map(d => `
                     <tr>
-                        <td>${d.name || '<unknown>'}</td>
-                        <td><code>${d.address}</code></td>
-                        <td>${d.rssi} dBm</td>
-                        <td><span class="badge ${d.beacon_type !== 'unknown' ? 'badge-success' : 'badge-secondary'}">${d.beacon_type}</span></td>
+                        <td>${d.name ? escapeHtml(d.name) : '&lt;unknown&gt;'}</td>
+                        <td><code>${escapeHtml(d.address)}</code></td>
+                        <td>${escapeHtml(d.rssi)} dBm</td>
+                        <td><span class="badge ${d.beacon_type !== 'unknown' ? 'badge-success' : 'badge-secondary'}">${escapeHtml(d.beacon_type)}</span></td>
                         <td>${d.last_seen ? new Date(d.last_seen).toLocaleTimeString() : '-'}</td>
                     </tr>
                 `).join('');
@@ -1514,11 +1526,11 @@ def bluetooth_page():
                 
                 container.innerHTML = data.beacons.map(b => `
                     <div style="background: var(--bg-card-hover); padding: 12px; border-radius: 8px; margin-bottom: 8px;">
-                        <strong>${b.name || b.address}</strong>
-                        <span class="badge badge-info" style="margin-left: 8px;">${b.beacon_type}</span>
+                        <strong>${escapeHtml(b.name || b.address)}</strong>
+                        <span class="badge badge-info" style="margin-left: 8px;">${escapeHtml(b.beacon_type)}</span>
                         <br>
-                        ${b.uuid ? `<small>UUID: ${b.uuid}</small><br>` : ''}
-                        ${b.major !== null ? `<small>Major: ${b.major}, Minor: ${b.minor}</small>` : ''}
+                        ${b.uuid ? `<small>UUID: ${escapeHtml(b.uuid)}</small><br>` : ''}
+                        ${b.major !== null ? `<small>Major: ${escapeHtml(b.major)}, Minor: ${escapeHtml(b.minor)}</small>` : ''}
                     </div>
                 `).join('');
             } catch (e) {
@@ -1671,6 +1683,12 @@ def eviltwin_page():
             }
         }
         
+        function escapeHtml(s) {
+            const d = document.createElement('div');
+            d.textContent = (s === null || s === undefined) ? '' : String(s);
+            return d.innerHTML;
+        }
+
         async function loadCredentials() {
             try {
                 const resp = await fetch('/api/eviltwin/credentials');
@@ -1686,11 +1704,11 @@ def eviltwin_page():
                 container.innerHTML = data.credentials.reverse().map(c => `
                     <div style="background:var(--bg-card-hover); padding:12px; border-radius:8px; margin-bottom:8px; border-left:3px solid var(--accent-red);">
                         <div style="display:flex; justify-content:space-between;">
-                            <strong style="color:var(--accent-cyan);">${c.username}</strong>
-                            <small style="color:var(--text-muted);">${c.timestamp}</small>
+                            <strong style="color:var(--accent-cyan);">${escapeHtml(c.username)}</strong>
+                            <small style="color:var(--text-muted);">${escapeHtml(c.timestamp)}</small>
                         </div>
-                        <div style="color:var(--accent-orange); font-family:monospace; margin-top:5px;">🔑 ${c.password}</div>
-                        <small style="color:var(--text-muted);">${c.client_ip} | ${c.ssid}</small>
+                        <div style="color:var(--accent-orange); font-family:monospace; margin-top:5px;">🔑 ${escapeHtml(c.password)}</div>
+                        <small style="color:var(--text-muted);">${escapeHtml(c.client_ip)} | ${escapeHtml(c.ssid)}</small>
                     </div>
                 `).join('');
             } catch (e) {
@@ -1712,9 +1730,9 @@ def eviltwin_page():
                 
                 tbody.innerHTML = data.clients.map(c => `
                     <tr>
-                        <td><code>${c.mac_address}</code></td>
-                        <td>${c.ip_address || '-'}</td>
-                        <td>${c.connected_at}</td>
+                        <td><code>${escapeHtml(c.mac_address)}</code></td>
+                        <td>${c.ip_address ? escapeHtml(c.ip_address) : '-'}</td>
+                        <td>${escapeHtml(c.connected_at)}</td>
                         <td>${c.credentials_captured ? '<span class="badge badge-success">✓</span>' : '-'}</td>
                     </tr>
                 `).join('');
@@ -1907,6 +1925,12 @@ def cracking_page():
             }
         }
         
+        function escapeHtml(s) {
+            const d = document.createElement('div');
+            d.textContent = (s === null || s === undefined) ? '' : String(s);
+            return d.innerHTML;
+        }
+
         async function loadJobs() {
             try {
                 const resp = await fetch('/api/cracking/jobs');
@@ -1925,14 +1949,14 @@ def cracking_page():
                                        j.status === 'exhausted' ? 'badge-warning' : 'badge-secondary';
                     return `
                         <tr>
-                            <td><code>${j.id}</code></td>
-                            <td>${j.hash_file.split('/').pop()}</td>
-                            <td><span class="badge ${statusClass}">${j.status}</span></td>
+                            <td><code>${escapeHtml(j.id)}</code></td>
+                            <td>${escapeHtml(j.hash_file.split('/').pop())}</td>
+                            <td><span class="badge ${statusClass}">${escapeHtml(j.status)}</span></td>
                             <td>${j.progress_percent.toFixed(1)}%</td>
                             <td>${(j.speed_hps / 1000).toFixed(1)} kH/s</td>
                             <td>
-                                ${j.status === 'running' ? 
-                                    `<button class="btn btn-danger btn-sm" onclick="stopJob('${j.id}')">Stop</button>` : 
+                                ${j.status === 'running' ?
+                                    `<button class="btn btn-danger btn-sm" onclick="stopJob('${encodeURIComponent(j.id)}')">Stop</button>` :
                                     ''}
                             </td>
                         </tr>
@@ -1957,8 +1981,8 @@ def cracking_page():
                 
                 container.innerHTML = data.cracked.reverse().map(c => `
                     <div style="background:var(--bg-card-hover); padding:12px; border-radius:8px; margin-bottom:8px; border-left:3px solid var(--accent-green);">
-                        <div style="font-family:monospace; font-size:18px; color:var(--accent-green);">🔑 ${c.password}</div>
-                        <small style="color:var(--text-muted);">${c.hash_file} | ${c.duration_seconds?.toFixed(1) || 0}s</small>
+                        <div style="font-family:monospace; font-size:18px; color:var(--accent-green);">🔑 ${escapeHtml(c.password)}</div>
+                        <small style="color:var(--text-muted);">${escapeHtml(c.hash_file)} | ${c.duration_seconds?.toFixed(1) || 0}s</small>
                     </div>
                 `).join('');
             } catch (e) {

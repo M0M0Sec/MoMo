@@ -144,8 +144,8 @@ web:
   enabled: true
   bind_host: 0.0.0.0
   bind_port: 8082
-  allow_query_token: true
-  allow_local_unauth: true
+  allow_query_token: false
+  allow_local_unauth: false
 logging:
   base_dir: /opt/momo/logs
 plugins:
@@ -169,8 +169,9 @@ EOFCFG
             TOKEN=$(cat "$DEST/.momo_ui_token")
         fi
         
-        # Also set in systemd environment
+        # Also set in systemd environment (drop-in holds the token; keep it private)
         printf "[Service]\nEnvironment=MOMO_UI_TOKEN=%s\n" "$TOKEN" > "$DROPIN_DIR/env.conf"
+        chmod 600 "$DROPIN_DIR/env.conf"
     fi
     
     # Install systemd service
@@ -289,7 +290,7 @@ EOFENTRY
     if [ "$ENABLE_FIRSTBOOT" = "1" ]; then
         echo "📱 First Boot Wizard (optional):"
         echo "   sudo systemctl start momo-firstboot"
-        echo "   Connect to WiFi: MoMo-Setup (password: momosetup)"
+        echo "   Connect to WiFi: MoMo-Setup (password shown on the OLED / QR code)"
         echo "   Open browser: http://192.168.4.1"
         echo ""
     fi

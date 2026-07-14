@@ -30,18 +30,18 @@ capture_bp = Blueprint("capture", __name__, url_prefix="/api/captures")
 
 
 def _run_async(coro: Any) -> Any:
-    """Run async coroutine from sync Flask context."""
+    """Run an async coroutine from a sync Flask view.
+
+    asyncio.run creates, drives and closes a fresh loop (no per-request leak). If a loop
+    is already running in this thread, run the coroutine in a worker thread instead.
+    """
     try:
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
-            # Can't run in existing loop, create new one in thread
-            import concurrent.futures
-            with concurrent.futures.ThreadPoolExecutor() as pool:
-                future = pool.submit(asyncio.run, coro)
-                return future.result(timeout=30)
-        return loop.run_until_complete(coro)
+        asyncio.get_running_loop()
     except RuntimeError:
-        return asyncio.run(coro)
+        return asyncio.run(coro)  # normal Flask sync view — no running loop
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        return pool.submit(asyncio.run, coro).result(timeout=30)
 
 
 def _get_repository():

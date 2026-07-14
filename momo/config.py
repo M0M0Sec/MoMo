@@ -213,7 +213,11 @@ class ManagementNetworkConfig(BaseModel):
     
     # AP Mode settings (when Pi creates hotspot)
     ap_ssid: str = Field("MoMo-Management")
-    ap_password: str = Field("MoMoAdmin2024!")  # Should be changed!
+    # SECURITY: no shared hardcoded password. Empty = "not provisioned"; the network
+    # manager then generates a unique per-device passphrase at runtime (see
+    # ManagementNetworkManager._effective_ap_password). Set a value here or via setup
+    # to pin your own. A shared default would make every device joinable with one key.
+    ap_password: str = Field("")
     ap_channel: int = Field(6, ge=1, le=14)
     ap_hidden: bool = Field(False)  # Hide SSID broadcast
     ap_max_clients: int = Field(5, ge=1, le=10)
@@ -236,7 +240,9 @@ class ManagementNetworkConfig(BaseModel):
     @field_validator("ap_password")
     @classmethod
     def _validate_ap_password(cls, value: str) -> str:
-        if len(value) < 8:
+        # Empty means "auto-generate at runtime". A non-empty value must be a valid
+        # WPA2 passphrase (>= 8 chars).
+        if value and len(value) < 8:
             raise ValueError("AP password must be at least 8 characters")
         return value
     
@@ -257,15 +263,21 @@ class InterfaceRole(str, Enum):
 
 
 class AggressiveConfig(BaseModel):
-    """Aggressive mode config - NO RESTRICTIONS by default."""
-    enabled: bool = Field(True)                                    # Aggressive ON by default
+    """Aggressive mode config.
+
+    SECURITY: disabled by default. Active attacks (deauth/assoc) are gated OFF until the
+    operator explicitly enables aggressive mode — an offensive tool must not attack
+    networks straight out of the box. Even when enabled, per-minute rate limits bound
+    accidental floods; set a limit to 0 for unlimited (operator's explicit choice).
+    """
+    enabled: bool = Field(False)                                  # SECURITY: opt-in, off by default
     require_ack_env: str = Field("")                               # No acknowledgment required
     ssid_whitelist: list[str] = Field(default_factory=list)        # Empty = no restrictions
     bssid_whitelist: list[str] = Field(default_factory=list)       # Empty = no restrictions
     ssid_blacklist: list[str] = Field(default_factory=list)        # Empty = no restrictions
     bssid_blacklist: list[str] = Field(default_factory=list)       # Empty = no restrictions
-    max_deauth_per_min: int = Field(0, ge=0)                       # 0 = unlimited
-    max_assoc_per_min: int = Field(0, ge=0)                        # 0 = unlimited
+    max_deauth_per_min: int = Field(100, ge=0)                     # bound floods; 0 = unlimited
+    max_assoc_per_min: int = Field(100, ge=0)                      # bound floods; 0 = unlimited
     burst_len: int = Field(0, ge=0)                                # 0 = unlimited
     cooldown_secs: int = Field(0, ge=0)                            # 0 = no cooldown
     quiet_hours: AggressiveQuietHours | None = Field(default=None)  # None = disabled
@@ -339,9 +351,11 @@ class WebConfig(BaseModel):
     auth: WebAuthConfig = Field(default_factory=WebAuthConfig)
     rate_limit: str = Field("60/minute")
     allow_delete: bool = Field(False)
-    allow_query_token: bool = Field(True)  # Allow ?token=xxx in URL
+    allow_query_token: bool = Field(False)  # ?token=xxx in URL leaks into logs/proxies; opt-in only
     require_token: bool = Field(True)
-    allow_local_unauth: bool = Field(True)  # No auth for 127.0.0.1/LAN
+    # SECURITY: LAN clients (incl. the device's own management AP) are NOT trusted by default.
+    # Enabling this auto-authenticates every 192.168./10./172.16-31. client without a token.
+    allow_local_unauth: bool = Field(False)  # No auth for 127.0.0.1/LAN — DANGEROUS, opt-in only
     token_env_var: str = Field("MOMO_UI_TOKEN")
     title: str = Field("MoMo")
     footer: str = Field("MoMo • Pi 5")

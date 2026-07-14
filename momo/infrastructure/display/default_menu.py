@@ -8,19 +8,13 @@ import asyncio
 import logging
 import os
 import subprocess
-from collections.abc import Awaitable, Callable
 from typing import Any
 
 from momo.infrastructure.display.menu import (
-    ActionItem,
-    BackItem,
-    DisplayItem,
     Menu,
     MenuBuilder,
-    SelectItem,
     SeparatorItem,
     SubmenuItem,
-    ToggleItem,
 )
 
 logger = logging.getLogger(__name__)
@@ -216,9 +210,14 @@ class MoMoMenuActions:
             await self._app.cracker.start()
     
     async def upload_to_cloud(self) -> None:
-        """Upload handshakes to cloud for cracking."""
-        logger.info("Uploading to cloud...")
-        # TODO: Implement cloud upload
+        """Upload handshakes to cloud for cracking.
+
+        NOT IMPLEMENTED: cloud cracking is a stub (see docs/FEATURE_STATUS.md). We warn
+        and surface a toast instead of silently doing nothing.
+        """
+        logger.warning("Cloud upload is not implemented — no handshakes were uploaded")
+        if self._app and hasattr(self._app, "notify"):
+            self._app.notify("Cloud upload not available")
     
     # ═══════════════════════════════════════════════════════════════════════════
     # Auto-Pwn Actions

@@ -1,259 +1,185 @@
-"""Credential Harvesting API endpoints.
+"""Credential Harvesting API endpoints (Flask blueprint).
 
-REST API for controlling and monitoring credential harvesting.
+Previously this module was written against FastAPI (APIRouter) and was never
+registered with the Flask app, and its manager dependency returned None — so the
+whole credential-harvesting surface was dead. It is now a Flask blueprint wired to
+the real CredsManager, matching the other *_api blueprints.
 """
+from __future__ import annotations
 
+import asyncio
 import logging
-from typing import Optional
-from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, Depends
-from pydantic import BaseModel, Field
+from flask import Blueprint, jsonify, request
 
 logger = logging.getLogger(__name__)
+creds_bp = Blueprint("creds", __name__, url_prefix="/api/creds")
 
-router = APIRouter(prefix="/api/creds", tags=["credentials"])
-
-
-# Request/Response Models
-class CredsConfigRequest(BaseModel):
-    """Credential harvesting configuration."""
-    interface: str = Field(default="eth0", description="Network interface")
-    enable_responder: bool = Field(default=True, description="Enable LLMNR/NBT-NS poisoning")
-    enable_ntlm: bool = Field(default=True, description="Enable NTLM capture")
-    enable_http: bool = Field(default=True, description="Enable HTTP auth sniffing")
-    enable_kerberos: bool = Field(default=False, description="Enable Kerberos attacks")
-    dc_ip: Optional[str] = Field(default=None, description="Domain Controller IP")
-    domain: Optional[str] = Field(default=None, description="AD Domain name")
+# Global manager instance (set during app initialization)
+_manager = None
 
 
-class CredsStatsResponse(BaseModel):
-    """Credential harvesting statistics."""
-    running: bool
-    uptime_seconds: float
-    total_credentials: int
-    ntlm_hashes: int
-    http_credentials: int
-    poisoned_queries: int
-    kerberos_tickets: int
+def set_creds_manager(manager) -> None:
+    """Inject the CredsManager instance. Call this at app startup."""
+    global _manager
+    _manager = manager
 
 
-class CredentialItem(BaseModel):
-    """Single captured credential."""
-    type: str
-    timestamp: str
-    source_ip: Optional[str] = None
-    username: Optional[str] = None
-    domain: Optional[str] = None
-    hash_value: Optional[str] = None
+def _get_creds():
+    """Return the CredsManager, creating an idle real one if none was injected.
+
+    An un-started CredsManager reports running=False and empty collections — honest
+    empty data rather than the old None placeholder that made every endpoint a no-op.
+    """
+    global _manager
+    if _manager is None:
+        from momo.infrastructure.creds import CredsManager
+        _manager = CredsManager()
+    return _manager
 
 
-class ExportRequest(BaseModel):
-    """Export request."""
-    directory: str = Field(default="/tmp/creds", description="Export directory")
-    format: str = Field(default="hashcat", description="Export format (hashcat, john, csv)")
+def _run(coro):
+    """Run a coroutine to completion from a sync Flask view.
+
+    asyncio.run creates, drives and CLOSES a fresh loop (even on exception), avoiding
+    the per-request loop leak of new_event_loop()+run_until_complete without close.
+    """
+    return asyncio.run(coro)
 
 
-class ExportResponse(BaseModel):
-    """Export result."""
-    success: bool
-    files: dict
-    total_exported: int
+@creds_bp.route("/status", methods=["GET"])
+def get_status():
+    """Get credential harvesting status/statistics."""
+    return jsonify(_get_creds().stats)
 
 
-# Dependency to get creds manager
-async def get_creds_manager():
-    """Get CredsManager from app state."""
-    from fastapi import Request
-    # This would be injected via app.state
-    # Placeholder for now
-    return None
-
-
-@router.get("/status", response_model=CredsStatsResponse)
-async def get_status(manager=Depends(get_creds_manager)):
-    """Get credential harvesting status."""
-    if not manager:
-        return CredsStatsResponse(
-            running=False,
-            uptime_seconds=0,
-            total_credentials=0,
-            ntlm_hashes=0,
-            http_credentials=0,
-            poisoned_queries=0,
-            kerberos_tickets=0,
-        )
-    
-    stats = manager.stats
-    return CredsStatsResponse(
-        running=stats['running'],
-        uptime_seconds=stats['uptime'],
-        total_credentials=stats['total_credentials'],
-        ntlm_hashes=stats['ntlm_hashes'],
-        http_credentials=stats['http_credentials'],
-        poisoned_queries=stats['poisoned_queries'],
-        kerberos_tickets=stats['kerberos_tickets'],
-    )
-
-
-@router.post("/start")
-async def start_harvesting(
-    config: Optional[CredsConfigRequest] = None,
-    manager=Depends(get_creds_manager)
-):
+@creds_bp.route("/start", methods=["POST"])
+def start_harvesting():
     """Start credential harvesting."""
-    if not manager:
-        raise HTTPException(status_code=500, detail="CredsManager not initialized")
-    
+    manager = _get_creds()
     try:
-        await manager.start()
-        return {"status": "started", "message": "Credential harvesting started"}
-    except Exception as e:
-        logger.error(f"Failed to start creds: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        _run(manager.start())
+        return jsonify({"status": "started"})
+    except Exception as e:  # pragma: no cover - needs root/network
+        logger.error("Failed to start creds: %s", e)
+        return jsonify({"error": str(e)}), 500
 
 
-@router.post("/stop")
-async def stop_harvesting(manager=Depends(get_creds_manager)):
+@creds_bp.route("/stop", methods=["POST"])
+def stop_harvesting():
     """Stop credential harvesting."""
-    if not manager:
-        raise HTTPException(status_code=500, detail="CredsManager not initialized")
-    
+    manager = _get_creds()
     try:
-        await manager.stop()
-        return {"status": "stopped", "message": "Credential harvesting stopped"}
-    except Exception as e:
-        logger.error(f"Failed to stop creds: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        _run(manager.stop())
+        return jsonify({"status": "stopped"})
+    except Exception as e:  # pragma: no cover - needs root/network
+        logger.error("Failed to stop creds: %s", e)
+        return jsonify({"error": str(e)}), 500
 
 
-@router.get("/credentials")
-async def get_credentials(
-    limit: int = 100,
-    offset: int = 0,
-    cred_type: Optional[str] = None,
-    manager=Depends(get_creds_manager)
-):
-    """Get captured credentials."""
-    if not manager:
-        return {"credentials": [], "total": 0}
-    
-    all_creds = manager.all_credentials
-    
-    # Filter by type if specified
+@creds_bp.route("/credentials", methods=["GET"])
+def get_credentials():
+    """Get captured credentials (optionally filtered by ?type=)."""
+    manager = _get_creds()
+    limit = request.args.get("limit", default=100, type=int)
+    offset = request.args.get("offset", default=0, type=int)
+    cred_type = request.args.get("type")
+
+    creds = manager.all_credentials
     if cred_type:
-        all_creds = [c for c in all_creds if c['type'] == cred_type]
-    
-    total = len(all_creds)
-    creds = all_creds[offset:offset + limit]
-    
-    return {
-        "credentials": creds,
+        creds = [c for c in creds if c.get("type") == cred_type]
+    total = len(creds)
+    return jsonify({
+        "credentials": creds[offset:offset + limit],
         "total": total,
         "offset": offset,
         "limit": limit,
-    }
+    })
 
 
-@router.get("/ntlm")
-async def get_ntlm_hashes(manager=Depends(get_creds_manager)):
+@creds_bp.route("/ntlm", methods=["GET"])
+def get_ntlm_hashes():
     """Get captured NTLM hashes."""
-    if not manager or not manager._ntlm:
-        return {"hashes": [], "total": 0}
-    
-    hashes = manager._ntlm.hashes
-    return {
-        "hashes": [
-            {
-                "timestamp": h.timestamp.isoformat(),
-                "version": h.version.name,
-                "username": h.username,
-                "domain": h.domain,
-                "source_ip": h.source_ip,
-                "hashcat_format": h.hashcat_format,
-            }
-            for h in hashes
-        ],
-        "total": len(hashes),
-        "challenge": manager._ntlm.challenge,
-    }
+    manager = _get_creds()
+    if not manager._ntlm:
+        return jsonify({"hashes": [], "total": 0})
+    hashes = [
+        {
+            "timestamp": h.timestamp.isoformat(),
+            "version": h.version.name,
+            "username": h.username,
+            "domain": h.domain,
+            "source_ip": h.source_ip,
+            "hashcat_format": h.hashcat_format,
+        }
+        for h in manager._ntlm.hashes
+    ]
+    return jsonify({"hashes": hashes, "total": len(hashes)})
 
 
-@router.get("/http")
-async def get_http_credentials(manager=Depends(get_creds_manager)):
+@creds_bp.route("/http", methods=["GET"])
+def get_http_credentials():
     """Get captured HTTP credentials."""
-    if not manager or not manager._http:
-        return {"credentials": [], "total": 0}
-    
-    creds = manager._http.credentials
-    return {
-        "credentials": [
-            {
-                "timestamp": c.timestamp.isoformat(),
-                "type": c.auth_type.name,
-                "host": c.host,
-                "path": c.path,
-                "username": c.username,
-                "password": c.password if c.password else "[hidden]",
-                "source_ip": c.source_ip,
-            }
-            for c in creds
-        ],
-        "total": len(creds),
-    }
+    manager = _get_creds()
+    if not manager._http:
+        return jsonify({"credentials": [], "total": 0})
+    creds = [
+        {
+            "timestamp": c.timestamp.isoformat(),
+            "type": c.auth_type.name,
+            "host": c.host,
+            "path": c.path,
+            "username": c.username,
+            "password": c.password if c.password else "[hidden]",
+            "source_ip": c.source_ip,
+        }
+        for c in manager._http.credentials
+    ]
+    return jsonify({"credentials": creds, "total": len(creds)})
 
 
-@router.get("/kerberos")
-async def get_kerberos_tickets(manager=Depends(get_creds_manager)):
+@creds_bp.route("/kerberos", methods=["GET"])
+def get_kerberos_tickets():
     """Get captured Kerberos tickets."""
-    if not manager or not manager._kerberos:
-        return {"tickets": [], "total": 0}
-    
-    tickets = manager._kerberos.tickets
-    return {
-        "tickets": [
-            {
-                "timestamp": t.timestamp.isoformat(),
-                "username": t.username,
-                "domain": t.domain,
-                "spn": t.spn,
-                "enc_type": t.enc_type.name,
-                "hashcat_format": t.hashcat_format,
-            }
-            for t in tickets
-        ],
-        "total": len(tickets),
-    }
+    manager = _get_creds()
+    if not manager._kerberos:
+        return jsonify({"tickets": [], "total": 0})
+    tickets = [
+        {
+            "timestamp": t.timestamp.isoformat(),
+            "username": t.username,
+            "domain": t.domain,
+            "spn": t.spn,
+            "enc_type": t.enc_type.name,
+            "hashcat_format": t.hashcat_format,
+        }
+        for t in manager._kerberos.tickets
+    ]
+    return jsonify({"tickets": tickets, "total": len(tickets)})
 
 
-@router.post("/export", response_model=ExportResponse)
-async def export_credentials(
-    request: ExportRequest,
-    manager=Depends(get_creds_manager)
-):
-    """Export credentials to files."""
-    if not manager:
-        raise HTTPException(status_code=500, detail="CredsManager not initialized")
-    
+@creds_bp.route("/export", methods=["POST"])
+def export_credentials():
+    """Export captured credentials to files."""
+    manager = _get_creds()
+    body = request.get_json(silent=True) or {}
+    directory = body.get("directory", "/tmp/creds")
     try:
-        counts = manager.export_all(request.directory)
-        return ExportResponse(
-            success=True,
-            files=counts,
-            total_exported=sum(counts.values()),
-        )
+        counts = manager.export_all(directory)
+        return jsonify({
+            "success": True,
+            "files": counts,
+            "total_exported": sum(counts.values()),
+        })
     except Exception as e:
-        logger.error(f"Export failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("Export failed: %s", e)
+        return jsonify({"error": str(e)}), 500
 
 
-@router.delete("/clear")
-async def clear_credentials(manager=Depends(get_creds_manager)):
+@creds_bp.route("/clear", methods=["POST", "DELETE"])
+def clear_credentials():
     """Clear all captured credentials."""
-    if not manager:
-        raise HTTPException(status_code=500, detail="CredsManager not initialized")
-    
-    # Clear all collections
+    manager = _get_creds()
     if manager._ntlm:
         manager._ntlm._hashes.clear()
     if manager._http:
@@ -261,6 +187,4 @@ async def clear_credentials(manager=Depends(get_creds_manager)):
     if manager._responder:
         manager._responder.clear_queries()
     manager._all_creds.clear()
-    
-    return {"status": "cleared", "message": "All credentials cleared"}
-
+    return jsonify({"status": "cleared"})

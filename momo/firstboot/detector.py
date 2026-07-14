@@ -13,7 +13,6 @@ import logging
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import Optional
 
 import yaml
 
@@ -91,9 +90,9 @@ class FirstBootDetector:
     
     def __init__(
         self,
-        boot_config_path: Optional[Path] = None,
-        setup_complete_flag: Optional[Path] = None,
-        config_dir: Optional[Path] = None,
+        boot_config_path: Path | None = None,
+        setup_complete_flag: Path | None = None,
+        config_dir: Path | None = None,
     ):
         """
         Initialize detector with optional custom paths.
@@ -139,7 +138,7 @@ class FirstBootDetector:
         logger.info("No configuration found, starting wizard mode")
         return BootMode.WIZARD
     
-    def load_headless_config(self) -> Optional[HeadlessConfig]:
+    def load_headless_config(self) -> HeadlessConfig | None:
         """
         Load and parse headless configuration file.
         
@@ -150,7 +149,7 @@ class FirstBootDetector:
             return None
         
         try:
-            with open(self.boot_config_path, "r", encoding="utf-8") as f:
+            with open(self.boot_config_path, encoding="utf-8") as f:
                 data = yaml.safe_load(f)
             
             if not data:

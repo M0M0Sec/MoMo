@@ -20,9 +20,7 @@ def _get_detector():
         from momo.infrastructure.hardware import MockHardwareDetector
         _detector = MockHardwareDetector()
         # Start in background
-        loop = asyncio.new_event_loop()
-        loop.run_until_complete(_detector.start())
-        loop.close()
+        asyncio.run(_detector.start())
     return _detector
 
 
@@ -39,9 +37,7 @@ def scan_hardware():
     """Trigger hardware scan."""
     detector = _get_detector()
     
-    loop = asyncio.new_event_loop()
-    status = loop.run_until_complete(detector.scan())
-    loop.close()
+    status = asyncio.run(detector.scan())
     
     return jsonify({
         "success": True,
@@ -54,9 +50,7 @@ def configure_all():
     """Auto-configure all detected devices."""
     detector = _get_detector()
     
-    loop = asyncio.new_event_loop()
-    results = loop.run_until_complete(detector.configure_all())
-    loop.close()
+    results = asyncio.run(detector.configure_all())
     
     return jsonify({
         "success": True,

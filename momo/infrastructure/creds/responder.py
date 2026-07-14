@@ -4,13 +4,13 @@ Responds to broadcast name resolution queries to capture NTLMv1/v2 hashes.
 """
 
 import asyncio
+import logging
 import socket
 import struct
-import logging
-from enum import Enum, auto
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable, Optional
 from datetime import datetime
+from enum import Enum, auto
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +37,7 @@ class PoisonedQuery:
 class ResponderConfig:
     """Responder server configuration."""
     interface: str = "eth0"
-    response_ip: Optional[str] = None  # Auto-detect if None
+    response_ip: str | None = None  # Auto-detect if None
     enable_llmnr: bool = True
     enable_nbns: bool = True
     enable_mdns: bool = False  # Disabled by default (noisy)
@@ -58,10 +58,10 @@ class LLMNRHandler:
     def __init__(self, response_ip: str, callback: Callable[[PoisonedQuery], None]):
         self.response_ip = response_ip
         self.callback = callback
-        self._socket: Optional[socket.socket] = None
+        self._socket: socket.socket | None = None
         self._running = False
     
-    def _parse_query(self, data: bytes) -> Optional[str]:
+    def _parse_query(self, data: bytes) -> str | None:
         """Parse LLMNR query and extract requested name."""
         try:
             if len(data) < 12:
@@ -136,7 +136,7 @@ class LLMNRHandler:
                         timeout=1.0
                     )
                     await self._handle_query(data, addr)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     continue
                 except Exception as e:
                     if self._running:
@@ -185,7 +185,7 @@ class NBNSHandler:
     def __init__(self, response_ip: str, callback: Callable[[PoisonedQuery], None]):
         self.response_ip = response_ip
         self.callback = callback
-        self._socket: Optional[socket.socket] = None
+        self._socket: socket.socket | None = None
         self._running = False
     
     def _decode_netbios_name(self, encoded: bytes) -> str:
@@ -243,7 +243,7 @@ class NBNSHandler:
                         timeout=1.0
                     )
                     await self._handle_query(data, addr)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     continue
                 except Exception as e:
                     if self._running:
@@ -293,13 +293,13 @@ class NBNSHandler:
 class ResponderServer:
     """Main Responder server managing all poisoning protocols."""
     
-    def __init__(self, config: Optional[ResponderConfig] = None):
+    def __init__(self, config: ResponderConfig | None = None):
         self.config = config or ResponderConfig()
         self._handlers: list = []
         self._queries: list[PoisonedQuery] = []
         self._running = False
         self._tasks: list[asyncio.Task] = []
-        self._on_query_callback: Optional[Callable[[PoisonedQuery], None]] = None
+        self._on_query_callback: Callable[[PoisonedQuery], None] | None = None
     
     def _get_local_ip(self) -> str:
         """Get local IP address for the configured interface."""
@@ -308,7 +308,7 @@ class ResponderServer:
             import subprocess
             result = subprocess.run(
                 ['ip', 'addr', 'show', self.config.interface],
-                capture_output=True, text=True
+                capture_output=True, text=True, check=False
             )
             for line in result.stdout.split('\n'):
                 if 'inet ' in line:

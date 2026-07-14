@@ -6,15 +6,15 @@ HTTP auth sniffing, and Kerberos attacks.
 
 import asyncio
 import logging
-from typing import Optional, Any
 from datetime import datetime
+from typing import Any, Optional
 
 from momo.core.plugin import Plugin, PluginMetadata
 from momo.infrastructure.creds import (
-    CredsManager,
-    CredsConfig,
-    NTLMHash,
     CapturedCredential,
+    CredsConfig,
+    CredsManager,
+    NTLMHash,
     PoisonedQuery,
     ServiceTicket,
 )
@@ -35,9 +35,9 @@ class CredsHarvesterPlugin(Plugin):
     
     def __init__(self):
         super().__init__()
-        self._manager: Optional[CredsManager] = None
+        self._manager: CredsManager | None = None
         self._running = False
-        self._last_cred_time: Optional[datetime] = None
+        self._last_cred_time: datetime | None = None
     
     async def on_load(self, config: dict) -> None:
         """Initialize plugin with config."""

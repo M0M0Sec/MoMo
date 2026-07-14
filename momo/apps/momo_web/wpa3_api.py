@@ -48,10 +48,7 @@ def scan_networks():
         return jsonify({"error": "WPA3 plugin not loaded"}), 500
     
     try:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        results = loop.run_until_complete(plugin.scan_wpa3_networks())
-        loop.close()
+        results = asyncio.run(plugin.scan_wpa3_networks())
         
         return jsonify({
             "networks": results,
@@ -78,10 +75,7 @@ def get_downgradable():
         return jsonify({"error": "WPA3 plugin not loaded"}), 500
     
     try:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        results = loop.run_until_complete(plugin.get_downgradable_networks())
-        loop.close()
+        results = asyncio.run(plugin.get_downgradable_networks())
         
         return jsonify({
             "networks": results,
@@ -103,10 +97,7 @@ def get_deauth_vulnerable():
         return jsonify({"error": "WPA3 plugin not loaded"}), 500
     
     try:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        results = loop.run_until_complete(plugin.get_deauth_vulnerable())
-        loop.close()
+        results = asyncio.run(plugin.get_deauth_vulnerable())
         
         return jsonify({
             "networks": results,
@@ -143,12 +134,9 @@ def execute_attack():
     duration = data.get("duration", 60)
     
     try:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        result = loop.run_until_complete(
+        result = asyncio.run(
             plugin.attack_network(bssid, attack_type, duration)
         )
-        loop.close()
         
         if result:
             return jsonify(result)
@@ -170,12 +158,9 @@ def get_recommendations(bssid: str):
         return jsonify({"error": "WPA3 plugin not loaded"}), 500
     
     try:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        recommendations = loop.run_until_complete(
+        recommendations = asyncio.run(
             plugin.get_attack_recommendations(bssid)
         )
-        loop.close()
         
         return jsonify({
             "bssid": bssid,

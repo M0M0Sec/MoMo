@@ -11,6 +11,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+# The nexus package imports aiohttp at module load; skip cleanly on partial installs.
+pytest.importorskip("aiohttp")
+
 from momo.infrastructure.nexus.command_listener import (
     CommandStatus,
     NexusCommandListener,

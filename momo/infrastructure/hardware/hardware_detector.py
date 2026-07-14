@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -20,6 +19,26 @@ from typing import Any
 from .device_registry import DeviceCapability, DeviceInfo, DeviceRegistry, DeviceType
 
 logger = logging.getLogger(__name__)
+
+
+async def _run_cmd(cmd: list[str], timeout: float = 10) -> tuple[int, str]:
+    """Run a command WITHOUT blocking the event loop; return (returncode, stdout_text).
+
+    Replaces blocking subprocess.run() inside async methods. Raises FileNotFoundError
+    when the binary is missing (callers handle it), matching the old behaviour.
+    """
+    proc = await asyncio.create_subprocess_exec(
+        *cmd,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        out, _err = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+    except TimeoutError:
+        proc.kill()
+        await proc.wait()
+        return 1, ""
+    return proc.returncode or 0, out.decode(errors="replace")
 
 
 class HardwareEventType(str, Enum):
@@ -207,15 +226,10 @@ class HardwareDetector:
         
         try:
             # Try lsusb
-            result = subprocess.run(
-                ["lsusb"],
-                check=False, capture_output=True,
-                text=True,
-                timeout=10,
-            )
-            
-            if result.returncode == 0:
-                for line in result.stdout.strip().split("\n"):
+            rc, stdout = await _run_cmd(["lsusb"], timeout=10)
+
+            if rc == 0:
+                for line in stdout.strip().split("\n"):
                     # Bus 001 Device 003: ID 0bda:2838 Realtek...
                     if " ID " in line:
                         parts = line.split(" ID ")
@@ -255,13 +269,8 @@ class HardwareDetector:
         if device_info.device_type == DeviceType.WIFI:
             # Find wireless interface
             try:
-                result = subprocess.run(
-                    ["ls", "/sys/class/net"],
-                    check=False, capture_output=True,
-                    text=True,
-                    timeout=5,
-                )
-                interfaces = result.stdout.strip().split()
+                _rc, stdout = await _run_cmd(["ls", "/sys/class/net"], timeout=5)
+                interfaces = stdout.strip().split()
                 # Return first wlan interface (simplified)
                 for iface in interfaces:
                     if iface.startswith("wlan"):
@@ -273,14 +282,9 @@ class HardwareDetector:
         elif device_info.device_type == DeviceType.BLUETOOTH:
             # Find HCI interface
             try:
-                result = subprocess.run(
-                    ["hciconfig"],
-                    check=False, capture_output=True,
-                    text=True,
-                    timeout=5,
-                )
+                _rc, stdout = await _run_cmd(["hciconfig"], timeout=5)
                 # Parse hciX from output
-                for line in result.stdout.split("\n"):
+                for line in stdout.split("\n"):
                     if line.startswith("hci"):
                         return line.split(":")[0]
             except Exception:
@@ -357,11 +361,7 @@ class HardwareDetector:
             
             # Bring up HCI interface
             try:
-                subprocess.run(
-                    ["hciconfig", iface, "up"],
-                    check=False, capture_output=True,
-                    timeout=5,
-                )
+                await _run_cmd(["hciconfig", iface, "up"], timeout=5)
             except Exception:
                 pass
             

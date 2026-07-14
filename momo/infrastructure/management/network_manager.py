@@ -125,7 +125,10 @@ class ManagementNetworkManager:
         # Paths for config files
         self._hostapd_conf = Path("/tmp/momo_mgmt_hostapd.conf")
         self._dnsmasq_conf = Path("/tmp/momo_mgmt_dnsmasq.conf")
-        
+        # Persisted, per-device AP passphrase (only used when config.ap_password is empty)
+        self._ap_password_file = Path("/opt/momo/.momo_ap_password")
+        self._effective_password: str = ""
+
         logger.info(
             "ManagementNetworkManager initialized: interface=%s, mode=%s",
             config.interface,
@@ -205,13 +208,21 @@ class ManagementNetworkManager:
             self._status = ConnectionStatus.FAILED
             return False
         
-        # 2. Create hostapd config
+        # 2. Create hostapd config (contains the WPA passphrase — keep it owner-only)
         hostapd_config = self._generate_hostapd_config()
         self._hostapd_conf.write_text(hostapd_config)
-        
+        try:
+            self._hostapd_conf.chmod(0o600)
+        except OSError:
+            pass
+
         # 3. Create dnsmasq config
         dnsmasq_config = self._generate_dnsmasq_config()
         self._dnsmasq_conf.write_text(dnsmasq_config)
+        try:
+            self._dnsmasq_conf.chmod(0o600)
+        except OSError:
+            pass
         
         # 4. Start hostapd
         try:
@@ -279,17 +290,21 @@ class ManagementNetworkManager:
             return False
         
         try:
-            # Use wpa_supplicant or nmcli to connect
-            # First try NetworkManager (nmcli)
+            # Use wpa_supplicant or nmcli to connect.
+            # SECURITY: do NOT pass the passphrase as a CLI argument ("password <psk>")
+            # — it would be visible in `ps`/procfs to any local user. Use `--ask` so nmcli
+            # prompts for the secret and feed it over stdin instead.
             proc = await asyncio.create_subprocess_exec(
-                "nmcli", "device", "wifi", "connect",
+                "nmcli", "--ask", "device", "wifi", "connect",
                 self.config.client_ssid,
-                "password", self.config.client_password,
                 "ifname", self.config.interface,
+                stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
-            _stdout, stderr = await proc.communicate()
+            _stdout, stderr = await proc.communicate(
+                input=(self.config.client_password + "\n").encode()
+            )
             
             if proc.returncode == 0:
                 self._status = ConnectionStatus.CONNECTED
@@ -371,6 +386,45 @@ class ManagementNetworkManager:
         
         return ""
     
+    def _effective_ap_password(self) -> str:
+        """Return the AP passphrase, generating a unique per-device one if unset.
+
+        SECURITY: MoMo ships no shared default password. When config.ap_password is
+        empty we generate a strong random passphrase once, persist it to
+        /opt/momo/.momo_ap_password (mode 0600) and reuse it across restarts. The
+        operator can read it from that file or pin their own in config.
+        """
+        if self.config.ap_password:
+            return self.config.ap_password
+        if self._effective_password:
+            return self._effective_password
+
+        # Reuse a previously generated password if present.
+        try:
+            if self._ap_password_file.exists():
+                existing = self._ap_password_file.read_text(encoding="utf-8").strip()
+                if len(existing) >= 8:
+                    self._effective_password = existing
+                    return existing
+        except Exception:
+            pass
+
+        import secrets
+        password = secrets.token_urlsafe(12)  # ~16 chars, well above the 8-char minimum
+        try:
+            self._ap_password_file.parent.mkdir(parents=True, exist_ok=True)
+            self._ap_password_file.write_text(password, encoding="utf-8")
+            self._ap_password_file.chmod(0o600)
+        except Exception as exc:  # pragma: no cover - depends on fs permissions
+            logger.warning("Could not persist generated AP password: %s", exc)
+        logger.warning(
+            "No AP password configured — generated a unique one at %s. "
+            "Read it there or set management_network.ap_password in config.",
+            self._ap_password_file,
+        )
+        self._effective_password = password
+        return password
+
     def _generate_hostapd_config(self) -> str:
         """Generate hostapd configuration file."""
         config = f"""# MoMo Management AP Configuration
@@ -384,7 +438,7 @@ macaddr_acl=0
 auth_algs=1
 ignore_broadcast_ssid={'1' if self.config.ap_hidden else '0'}
 wpa=2
-wpa_passphrase={self.config.ap_password}
+wpa_passphrase={self._effective_ap_password()}
 wpa_key_mgmt=WPA-PSK
 wpa_pairwise=TKIP
 rsn_pairwise=CCMP
@@ -505,8 +559,10 @@ log-dhcp
         """
         if self.config.bind_web_to_management and self._current_ip:
             return (self._current_ip, 8082)
-        else:
-            return ("0.0.0.0", 8082)
+        # SECURITY: fall back to loopback, NOT 0.0.0.0. Binding all interfaces would
+        # expose the web UI (and its attack controls) on the offensive interfaces too.
+        # Operators who want broader exposure set it explicitly in web.bind_host.
+        return ("127.0.0.1", 8082)
 
 
 class MockManagementNetworkManager(ManagementNetworkManager):

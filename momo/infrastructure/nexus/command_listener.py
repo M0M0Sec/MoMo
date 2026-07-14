@@ -11,10 +11,11 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Any, Callable, Coroutine
+from typing import Any
 
 import aiohttp
 
@@ -316,7 +317,7 @@ class NexusCommandListener:
             
             logger.info(f"Command completed: {command.name}")
             
-        except asyncio.TimeoutError:
+        except TimeoutError:
             command.status = CommandStatus.TIMEOUT
             command.error = "Command timeout"
             
@@ -383,6 +384,7 @@ class NexusCommandListener:
     async def _handle_status(self, params: dict[str, Any]) -> dict[str, Any]:
         """Handle status request command."""
         import platform
+
         import psutil
         
         return {

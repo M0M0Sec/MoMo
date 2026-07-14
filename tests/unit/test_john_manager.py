@@ -1,5 +1,6 @@
 """Unit tests for John the Ripper Manager (Phase 1.3.0)."""
 
+import asyncio
 import tempfile
 from pathlib import Path
 
@@ -225,3 +226,52 @@ class TestJohnStats:
         assert d["jobs_cracked"] == 5
         assert d["passwords_found"] == 5
 
+
+
+@pytest.mark.asyncio
+class TestJohnManagerRuntimeCap:
+    """Roadmap 1.7 — the real JohnManager must enforce a runtime cap."""
+
+    async def _capture_cmd(self, monkeypatch, tmp_path, max_runtime):
+        from momo.infrastructure.cracking.john_manager import JohnManager, JohnMode
+
+        captured: dict = {}
+
+        class _FakeStdout:
+            async def readline(self):
+                return b""
+
+        class _FakeProc:
+            def __init__(self):
+                self.stdout = _FakeStdout()
+                self.returncode = 0
+
+            async def wait(self):
+                return 0
+
+            def terminate(self):
+                pass
+
+        async def _fake_exec(*cmd, **kwargs):
+            captured["cmd"] = list(cmd)
+            return _FakeProc()
+
+        monkeypatch.setattr("asyncio.create_subprocess_exec", _fake_exec)
+
+        manager = JohnManager(session_dir=tmp_path, max_runtime_seconds=max_runtime)
+        await manager.start()
+        hash_file = tmp_path / "h.john"
+        hash_file.write_text("hash")
+        wordlist = tmp_path / "wl.txt"
+        wordlist.write_text("password\n")
+        await manager.crack_file(hash_file, mode=JohnMode.WORDLIST, wordlist=wordlist)
+        await asyncio.sleep(0.05)  # let the _run_john task spawn the (fake) process
+        return captured.get("cmd", [])
+
+    async def test_max_run_time_flag_added(self, monkeypatch, tmp_path):
+        cmd = await self._capture_cmd(monkeypatch, tmp_path, max_runtime=120)
+        assert "--max-run-time=120" in cmd
+
+    async def test_no_flag_when_unlimited(self, monkeypatch, tmp_path):
+        cmd = await self._capture_cmd(monkeypatch, tmp_path, max_runtime=0)
+        assert not any(str(a).startswith("--max-run-time") for a in cmd)

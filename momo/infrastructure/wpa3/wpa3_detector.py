@@ -253,21 +253,23 @@ class WPA3Detector:
         pmf_capable = False
         pmf_required = False
         has_owe = False
-        
+        has_owe_transition = False
+
         for line in output.splitlines():
             line_stripped = line.strip()
-            
+
             # New BSS
             if line_stripped.startswith("BSS "):
                 # Save previous
                 if current_bssid:
                     caps = self._build_capabilities(
                         current_bssid, current_ssid, current_akm,
-                        has_wpa2, has_wpa3, pmf_capable, pmf_required, has_owe
+                        has_wpa2, has_wpa3, pmf_capable, pmf_required, has_owe,
+                        has_owe_transition,
                     )
                     results.append(caps)
                     self._update_stats(caps)
-                
+
                 # Reset for new AP
                 match = re.search(r"([0-9a-f:]{17})", line_stripped, re.I)
                 current_bssid = match.group(1).upper() if match else ""
@@ -278,6 +280,7 @@ class WPA3Detector:
                 pmf_capable = False
                 pmf_required = False
                 has_owe = False
+                has_owe_transition = False
             
             elif line_stripped.startswith("SSID:"):
                 ssid = line_stripped[5:].strip()
@@ -315,6 +318,14 @@ class WPA3Detector:
                 has_owe = True
                 if "OWE" not in current_akm:
                     current_akm.append("OWE")
+
+            # OWE Transition Mode: WFA vendor-specific element (OUI 50:6f:9a, type 0x1c).
+            # An open BSS advertising this points clients at a hidden OWE BSS, so it is
+            # exploitable via an OWE downgrade. iw prints it as a vendor-specific IE.
+            elif "50:6f:9a" in line_stripped.lower() and re.search(
+                r"data:\s*1c\b", line_stripped.lower()
+            ):
+                has_owe_transition = True
             
             # PMF (Management Frame Protection)
             elif "Capabilities:" in line_stripped:
@@ -334,7 +345,8 @@ class WPA3Detector:
         if current_bssid:
             caps = self._build_capabilities(
                 current_bssid, current_ssid, current_akm,
-                has_wpa2, has_wpa3, pmf_capable, pmf_required, has_owe
+                has_wpa2, has_wpa3, pmf_capable, pmf_required, has_owe,
+                has_owe_transition,
             )
             results.append(caps)
             self._update_stats(caps)
@@ -351,6 +363,7 @@ class WPA3Detector:
         pmf_capable: bool,
         pmf_required: bool,
         has_owe: bool,
+        has_owe_transition: bool = False,
     ) -> WPA3Capabilities:
         """Build WPA3Capabilities from parsed data."""
         
@@ -388,8 +401,8 @@ class WPA3Detector:
             pmf_status=pmf_status,
             transition_mode=(has_wpa3 and has_wpa2),
             wpa2_available=has_wpa2,
-            owe_supported=has_owe,
-            owe_transition=False,  # TODO: detect OWE transition
+            owe_supported=has_owe or has_owe_transition,
+            owe_transition=has_owe_transition,
             mfp_capable=pmf_capable,
             akm_suites=akm_suites,
         )

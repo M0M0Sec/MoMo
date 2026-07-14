@@ -41,11 +41,15 @@ ensure_repo() {
   mkdir -p "$REPO_DIR"
   if [ ! -d "$REPO_DIR/.git" ]; then
     log "Cloning MoMo to $REPO_DIR"
-    git clone --depth 1 "${REPO_URL:-https://github.com/M0M0Sec/MoMo.git}" "$REPO_DIR" || true
+    if ! git clone --depth 1 "${REPO_URL:-https://github.com/M0M0Sec/MoMo.git}" "$REPO_DIR"; then
+      log "[ERROR] Failed to clone MoMo from ${REPO_URL:-https://github.com/M0M0Sec/MoMo.git}"
+      log "[ERROR] Cannot continue without a repository checkout. Aborting."
+      exit 1
+    fi
   else
     log "Updating repo"
-    git -C "$REPO_DIR" fetch --depth 1 origin || true
-    git -C "$REPO_DIR" reset --hard "${REPO_REF:-origin/main}" || true
+    git -C "$REPO_DIR" fetch --depth 1 origin || log "[WARN] git fetch failed; continuing with existing checkout"
+    git -C "$REPO_DIR" reset --hard "${REPO_REF:-origin/main}" || log "[WARN] git reset failed; continuing with existing checkout"
   fi
 }
 
@@ -58,14 +62,21 @@ ensure_venv() {
   . "$VENV_DIR/bin/activate"
   pip install --upgrade pip setuptools wheel
   log "Installing MoMo (editable)"
-  pip install -e "$REPO_DIR"[dev] || pip install -e "$REPO_DIR"
+  if ! pip install -e "$REPO_DIR"[dev]; then
+    log "[WARN] Editable install with [dev] extras failed; retrying base install"
+    if ! pip install -e "$REPO_DIR"; then
+      log "[ERROR] Failed to install the MoMo package into the venv. Aborting."
+      exit 1
+    fi
+  fi
 }
 
 ensure_config() {
   mkdir -p "$BACKUP_DIR" "$REPO_DIR/logs" "$REPO_DIR/configs"
   chown -R root:root "$REPO_DIR" || true
-  if [ ! -f "$REPO_DIR/configs/momo.yml" ]; then
-    cp "$REPO_DIR/configs/momo.yml" "$REPO_DIR/configs/momo.yml" 2>/dev/null || true
+  if [ ! -f "$REPO_DIR/configs/momo.yml" ] && [ -f "$REPO_DIR/configs/momo-config.example.yml" ]; then
+    cp "$REPO_DIR/configs/momo-config.example.yml" "$REPO_DIR/configs/momo.yml"
+    log "Seeded $REPO_DIR/configs/momo.yml from momo-config.example.yml"
   fi
   # copy defaults to /etc/momo/defaults.yml if missing
   mkdir -p /etc/momo
@@ -77,18 +88,12 @@ ensure_config() {
   reg=${MOMO_REG:-TR}
   sed -i "s/^\s*name:\s*.*/  name: ${iface}/" "$REPO_DIR/configs/momo.yml" || true
   sed -i "s/^\s*regulatory_domain:\s*.*/  regulatory_domain: ${reg}/" "$REPO_DIR/configs/momo.yml" || true
-  # web defaults (fill only if missing)
+  # web defaults (fill only if missing).
+  # NOTE: MOMO_UI_TOKEN generation and the systemd env drop-in (env.conf) are
+  # handled solely by ensure_token() (openssl-based), which runs right after
+  # this function in main(). Do not generate/write the token here as well --
+  # having two different generators previously produced inconsistent tokens.
   if [ "${ENABLE_WEB:-1}" = "1" ]; then
-    if [ -z "${MOMO_UI_TOKEN:-}" ]; then
-      MOMO_UI_TOKEN=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)
-      export MOMO_UI_TOKEN
-    fi
-    # ensure drop-in
-    mkdir -p /etc/systemd/system/momo.service.d
-    cat > /etc/systemd/system/momo.service.d/env.conf <<EOF
-[Service]
-Environment=MOMO_UI_TOKEN=${MOMO_UI_TOKEN}
-EOF
     # web bind fill
     wb=${WEB_BIND:-0.0.0.0}
     grep -q '^web:' "$REPO_DIR/configs/momo.yml" || printf '\nweb:\n  enabled: true\n  bind_host: %s\n  bind_port: 8082\n  token_env_var: MOMO_UI_TOKEN\n' "$wb" >> "$REPO_DIR/configs/momo.yml"
@@ -195,11 +200,14 @@ ensure_token() {
     token=$(openssl rand -base64 48 | tr '+/' '-_' | tr -d '=\n' | cut -c1-32)
     echo "[Service]" > "$env_file"
     echo "Environment=MOMO_UI_TOKEN=$token" >> "$env_file"
+    chmod 600 "$env_file"
     echo -n "$token" > "$token_file"
     chmod 600 "$token_file"
     log "Generated MOMO_UI_TOKEN and wrote to $env_file and $token_file"
     systemctl daemon-reload || true
   else
+    # Lock down perms on an already-present env.conf (may contain the token)
+    [ -f "$env_file" ] && chmod 600 "$env_file"
     if [ ! -f "$token_file" ]; then
       echo -n "$current_token" > "$token_file" && chmod 600 "$token_file"
     fi
@@ -232,8 +240,10 @@ main() {
   log "Metrics: http://$ip:9091/metrics"
   log "Web UI:  http://$ip:8082/"
   if [ -n "$token" ]; then
-    log "Token file: $REPO_DIR/.momo_ui_token"
-    log "API sample: curl -H \"Authorization: Bearer $token\" http://$ip:8082/api/status"
+    # Do NOT write the literal token into $LOGFILE (it is often world-readable).
+    # Reference the token file instead so the sample stays usable without leaking.
+    log "Token file: $REPO_DIR/.momo_ui_token (chmod 600)"
+    log "API sample: curl -H \"Authorization: Bearer \$(sudo cat $REPO_DIR/.momo_ui_token)\" http://$ip:8082/api/status"
   fi
   log "Run setup wizard: sudo momo wizard"
   log "Install systemd unit: sudo momo systemd install"
