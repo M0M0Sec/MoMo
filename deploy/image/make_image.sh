@@ -27,6 +27,12 @@ WORKDIR="${WORKDIR:-/tmp/momo-pigen}"
 OUTPUT_DIR="${OUTPUT_DIR:-$SCRIPT_DIR/../../releases}"
 STAGE_DIR="$SCRIPT_DIR/stage-momo"
 
+# pi-gen is pinned to a known-good commit: tracking master broke builds when its
+# dependency layout changed (qemu-user-static -> qemu-user-binfmt, 2026-03) and
+# master is migrating to trixie while we target bookworm.
+PI_GEN_REPO="${PI_GEN_REPO:-https://github.com/RPi-Distro/pi-gen.git}"
+PI_GEN_REF="${PI_GEN_REF:-358f9785089fa9fce397b7c36de2d90a9ae9a50e}"
+
 # Image settings
 IMG_NAME="momo-pi5"
 IMG_VERSION="${IMG_VERSION:-$(date +%Y%m%d)}"
@@ -114,12 +120,14 @@ setup_pigen() {
     cd "$WORKDIR"
     
     if [[ ! -d pi-gen ]]; then
-        log "Cloning pi-gen..."
-        git clone --depth 1 https://github.com/RPi-Distro/pi-gen.git
+        log "Cloning pi-gen (pinned to ${PI_GEN_REF})..."
+        git init -q pi-gen
+        git -C pi-gen remote add origin "$PI_GEN_REPO"
     else
-        log "Updating pi-gen..."
-        cd pi-gen && git pull && cd ..
+        log "Reusing existing pi-gen checkout (pinned to ${PI_GEN_REF})..."
     fi
+    git -C pi-gen fetch -q --depth 1 origin "$PI_GEN_REF"
+    git -C pi-gen checkout -q --detach FETCH_HEAD
     
     # Copy MoMo stage
     log "Copying MoMo stage..."

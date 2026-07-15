@@ -82,9 +82,11 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
+          # qemu-user provides /usr/bin/qemu-arm, required by pi-gen's depends
+          # since 2026-03 (qemu-user-binfmt switch); coexists with qemu-user-static.
           sudo apt-get install -y \
             coreutils quilt parted \
-            qemu-user-static debootstrap \
+            qemu-user qemu-user-static debootstrap \
             zerofree zip dosfstools \
             libarchive-tools libcap2-bin \
             rsync grep udev xz-utils \
