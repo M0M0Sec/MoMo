@@ -1,0 +1,19 @@
+# ==============================================================================
+# MoMo OOBE cleanup service
+# ==============================================================================
+# Enabled by momo-oobe-apply once a personal account has been created. On the
+# next boot it removes the locked bootstrap 'momo' account, then disables itself.
+# Safe by construction: the script refuses to act unless a replacement sudo user
+# exists and momo has no live session.
+# ==============================================================================
+[Unit]
+Description=Remove MoMo bootstrap 'momo' account after OOBE
+ConditionPathExists=/var/lib/momo/.oobe_done
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/momo-oobe-cleanup
+
+[Install]
+WantedBy=multi-user.target

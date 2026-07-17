@@ -95,31 +95,30 @@ python3 -m venv /opt/momo/.venv
 /opt/momo/.venv/bin/pip install -e "/opt/momo[recommended,wardriving,ble,eviltwin,firstboot]"
 
 # ==============================================================================
-# Create MoMo User
+# Login user hardware access
 # ==============================================================================
-echo "[momo] Creating momo user..."
+# 'momo' is the bootstrap LOGIN user created by pi-gen (FIRST_USER_NAME); it is
+# replaced by the operator's own account via the OOBE on first login. MoMo
+# services all run as root, so /opt/momo and MoMo state are root-owned and do not
+# depend on the momo account surviving.
+echo "[momo] Configuring hardware access groups..."
 
-if ! id -u momo &>/dev/null; then
-    useradd -r -s /bin/false -d /opt/momo momo
-fi
-
-# Add to required groups (create groups if they don't exist)
 for grp in gpio i2c spi dialout netdev; do
     getent group $grp >/dev/null || groupadd -r $grp 2>/dev/null || true
 done
 usermod -aG gpio,i2c,spi,dialout,netdev momo 2>/dev/null || true
 
-# Set ownership
-chown -R momo:momo /opt/momo
+# Set ownership (services run as root; firstboot also re-chowns to root)
+chown -R root:root /opt/momo
 
 # ==============================================================================
 # Configuration Directories
 # ==============================================================================
 echo "[momo] Creating config directories..."
 
-install -d -m 0755 -o momo -g momo /etc/momo
-install -d -m 0755 -o momo -g momo /var/log/momo
-install -d -m 0755 -o momo -g momo /var/lib/momo
+install -d -m 0755 -o root -g root /etc/momo
+install -d -m 0755 -o root -g root /var/log/momo
+install -d -m 0755 -o root -g root /var/lib/momo
 
 # DO NOT copy default config - First Boot Wizard will create it!
 
@@ -144,6 +143,26 @@ install -m 0755 /opt/momo/scripts/momo-ap.sh /opt/momo/scripts/ 2>/dev/null || t
 
 # Enable firstboot service (runs on first boot)
 systemctl enable momo-firstboot.service
+
+# ==============================================================================
+# First-login OOBE (replace bootstrap momo/momo with a personal account)
+# ==============================================================================
+echo "[momo] Installing first-login OOBE..."
+
+# Privileged helpers
+install -m 0755 /opt/momo/deploy/firstboot/momo-oobe.sh          /usr/local/sbin/momo-oobe
+install -m 0755 /opt/momo/deploy/firstboot/momo-oobe-apply.sh    /usr/local/sbin/momo-oobe-apply
+install -m 0755 /opt/momo/deploy/firstboot/momo-oobe-cleanup.sh  /usr/local/sbin/momo-oobe-cleanup
+
+# Login launcher (fires on first interactive login of the momo account)
+install -m 0644 /opt/momo/deploy/firstboot/00-momo-oobe.sh       /etc/profile.d/00-momo-oobe.sh
+
+# One-time NOPASSWD sudo rule for the applier (applier deletes it after use)
+install -m 0440 /opt/momo/deploy/firstboot/010-momo-oobe.sudoers /etc/sudoers.d/010-momo-oobe
+visudo -cf /etc/sudoers.d/010-momo-oobe
+
+# Cleanup service is armed by the applier, not enabled at build time
+install -m 0644 /opt/momo/deploy/firstboot/momo-oobe-cleanup.service /etc/systemd/system/
 
 # ==============================================================================
 # Network Configuration
@@ -187,7 +206,12 @@ cat > /etc/motd <<'MOTD'
   🔥 MoMo - Modular Offensive Mobile Operations
   ═══════════════════════════════════════════════
 
-  First Boot:
+  First Login:
+    User: momo   Password: momo
+    You will be prompted to create your own username and
+    password. The temporary 'momo' account is then removed.
+
+  First Boot (MoMo setup):
     Connect to WiFi: MoMo-Setup (password shown on the OLED / QR code)
     Open browser: http://192.168.4.1
 

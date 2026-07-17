@@ -1,0 +1,3 @@
+# Allow the bootstrap 'momo' account to run the OOBE applier without a password.
+# Scoped to exactly that one command; removed by the applier after first use.
+momo ALL=(root) NOPASSWD: /usr/local/sbin/momo-oobe-apply

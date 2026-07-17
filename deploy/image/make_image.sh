@@ -38,11 +38,12 @@ IMG_NAME="momo-pi5"
 IMG_VERSION="${IMG_VERSION:-$(date +%Y%m%d)}"
 RELEASE="bookworm"
 TARGET_HOSTNAME="momo"
-FIRST_USER_NAME="pi"
-# SECURITY: never bake a shared default OS password into the image. Pin one by exporting
-# FIRST_USER_PASS before building; otherwise a unique random password is generated per
-# build and printed below so the builder can record it.
-FIRST_USER_PASS="${FIRST_USER_PASS:-$(openssl rand -base64 12 2>/dev/null || head -c 9 /dev/urandom | base64)}"
+# Bootstrap login is momo/momo. This is a TEMPORARY credential: on the first
+# interactive login the OOBE (see stage-momo .../firstboot/momo-oobe) forces the
+# operator to create a personal account, then locks and removes the momo account.
+# Override both by exporting FIRST_USER_NAME / FIRST_USER_PASS before building.
+FIRST_USER_NAME="${FIRST_USER_NAME:-momo}"
+FIRST_USER_PASS="${FIRST_USER_PASS:-momo}"
 LOCALE="en_GB.UTF-8"
 TIMEZONE="UTC"
 KEYBOARD="us"
@@ -171,9 +172,8 @@ PI_GEN_RELEASE=bookworm
 APT_PROXY=""
 EOF
 
-    # Surface the OS login password so the builder can record it (it is unique per build
-    # unless FIRST_USER_PASS was pinned in the environment).
-    log "OS login: user '${FIRST_USER_NAME}' password '${FIRST_USER_PASS}' (change after first login)"
+    # Bootstrap login only; the OOBE replaces it on first interactive login.
+    log "Bootstrap OS login: user '${FIRST_USER_NAME}' / password '${FIRST_USER_PASS}' (you will be forced to set a personal account on first login)"
 
     # Ensure scripts are executable
     log "Setting script permissions..."
